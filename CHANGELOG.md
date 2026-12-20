@@ -5,6 +5,12 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [Unreleased]
+
+- 修复启用 AdGuard Home 后冷启动互等，限制基带和网络初始化时间。上级 WiFi 连接失败时按时尝试热点回退，热点启动失败时保留 USB DHCP。
+- 重复设置外置 SIM 卡槽时保持引脚电平。局域网名称发生临时冲突时，延迟重试一次。
+- 短信与转发任务在同一 SQLite 事务中同步提交，成功后再清理卡内副本。增加启动、回退和写入失败回归测试。
+
 ## [v1.1.2] - 2026-12-20
 
 - Add generic regex screenshot sanitizer & complete AI Agent handover checklists / 新增通用关键词正则截图脱敏层并完善全套交接文档规范

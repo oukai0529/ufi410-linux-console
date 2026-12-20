@@ -29,7 +29,7 @@
 
 | 服务 | 地址 / 端口 | 账号 / 密码 / 备注 | 当前状态 |
 |---|---|---|---|
-| **WiFi 管理热点 (AP)** | SSID: **`UFI-410-Manager`**<br>IP: **`http://192.168.68.1`** / **`http://ufi.local`** | 热点密码：**`ufi12345678`**（WPA2-CCMP, Ch 11, 20 dBm, Short-GI） | **在线（冷重启 ~27s 自启）** |
+| **WiFi 管理热点 (AP)** | SSID: **`UFI-410-Manager`**<br>IP: **`http://192.168.68.1`** / **`http://ufi.local`** | 默认热点密码：**`ufi12345678`**（WPA2-CCMP） | 仅热点模式或智能模式回退时广播。上级 WiFi 已连接时通过路由器访问。 |
 | **USB RNDIS 网卡** | **`http://192.168.69.1`**（固定设备端 MAC `02:00:c2:a7:5c:19`、主机端 MAC `02:00:c2:a7:5c:18` 固定分配 `192.168.69.10`，**不下发默认网关，不抢电脑上网**） | 免驱即插即用（VID `1d6b` / PID `0104` IAD + MS OS RNDIS + ADB） | **在线** |
 | **Web 管理台 (`UFI-Manager`)** | `http://192.168.68.1` / `http://192.168.69.1` / `http://ufi.local` | 默认账号 **`admin`** / 密码 **`admin123`**（含网页端 Root 命令行终端与远程 API） | **在线（`ufi-manager.service`）** |
 | **SSH 底层登录** | `ssh root@192.168.69.1` 或局域网 `ssh root@ufi.local`（脚本 `scripts/usb_ssh.ps1`） | 密码 **`ufi410root`**；免密私钥 `build/keys/ufi_ed25519` | **在线（`ssh.service`）** |
@@ -73,8 +73,10 @@
 - 网络初始化曾同步等待排在它之后的 AdGuard Home，管理台也被阻塞。临时解除等待后，开机第 352 秒才进入管理台。`ufi-net-apply.sh` 现先刷新 dnsmasq，再以 `systemctl --no-block start` 提交 AdGuard Home 与 Avahi 启动请求。保留 AdGuard Home 的 `After=ufi-net-init.service`，启用时由 dnsmasq 设置 `port=0` 仅负责 DHCP。
 - `nmcli --wait 0` 交由脚本轮询上级连接，热点进程启动失败时仍配置 USB DHCP。`ufi-net-init` 与 `ufi-modem-ready` 各限时 60 秒，网络脚本保留失败状态，管理台通过 `Wants=` 继续启动。
 - `db.py` 中 SQLite WAL 默认改为 `synchronous=FULL`，高频流量统计单独保留 `NORMAL`。`modem_ctl.py` 通过 `ForwardEngine.receive_sms()` 在同一事务写入短信与转发队列，提交成功后再触发钩子和可选的卡内删除。用临时库测试第二个通道写入失败，确认事务回滚、保留调制解调器副本、恢复后可重试。没有发出测试消息。
-- 真机改动的 8 个文件已按原路径备份到 `/root/ufi-before-boot-fix-20261221/`，使用同目录临时文件、校验、同步和原子重命名安装。未覆盖机内自动化说明文件。运行 `python -m unittest discover -s tests -v` 检查启动与存储。设备上的临时数据库测试通过。下一步验证整机断电重启。
+- 真机改动的 8 个文件已按原路径备份到 `/root/ufi-before-boot-fix-20261221/`，使用同目录临时文件、校验、同步和原子重命名安装。未覆盖机内自动化说明文件。设备上的临时数据库测试通过。运行 `python -m unittest discover -s tests -v` 可执行本地回归测试，网络脚本测试需要 Bash。
 - 另见外置卡槽偶发 `no-atr-received` 和 `possibly-removed`。卡槽重新供电后恢复驻网。`ufi-sim-mux.sh` 现按目标电平初始化 GPIO，重复执行时跳过已就位的引脚，避免写 `out` 将 GPIO 514 短暂拉低。真机重复执行两次，Slot 1 仍为 `present/ready`。第二个槽未接卡时可单独报错，不能据此复位第一个槽。
+- **充电头冷启动验收通过**。USB 供电时先执行 `sync`，拔下换到充电头，确认内核启动编号改变。按启动单调时钟，网络初始化第 20.74 秒开始、第 22.50 秒结束，管理台第 22.54 秒、AdGuard Home 第 22.57 秒启动。第 26.58 秒确认局域网健康检查已通过。SIM 已在归属网注册，WiFi 为首选路由。ext4 恢复成功，错误计数为 0。SQLite 完整性及外键检查通过，短信、设置、转发规则及通道计数不变。浏览器按局域网 IP 显示登录页。断网上级 WiFi 回退和转发写入失败采用模拟测试。
+- **局域网名称**。本次冷启动时 Avahi 因重名退让为 `ufi-2.local`。恢复到 `ufi.local` 后，Bonjour 和直接 mDNS 查询通过，Windows 常规解析仍有超时。首选路由器分配的 IPv4 地址。冷启动后补装的 `--retry-mdns-name` 在网络初始化结束约 125 秒后只重试一次，尊重自定义名称和现有应答者。已单独验证真机定时触发与模拟冲突逻辑。
 
 - [x] **M0–M4**：资料研读、Win11 HVCI 兼容驱动修复、提取原机 EFS + MPSS `aboot`、9008 Firehose 直刷 Debian 12 + SHA-256 校验通过。
 - [x] **M5 & M7**：基带固件、USB RNDIS+ADB 复合设备、SSH、`lpac v2.3.0`（隔离 `libqmi 1.36`）、`avahi-daemon` 及自研全功能 `UFI-Manager` 部署上线。

@@ -114,6 +114,22 @@ edl rf full_backup_4gb.bin --loader=prog_emmc_firehose_8916.mbn
 
 ## 第六阶段：常见故障与变砖急救
 
+### 通电后长时间蓝白灯，管理页不可用
+
+先用同一局域网的路由器客户端列表查 IPv4 地址，直接访问 `http://<设备IP>/api/health`。若显示 `"ok": true`，请用同一地址打开首页。上级 WiFi 连接成功后，单射频设备会关闭热点。域名解析失败时仍可用 IP。
+
+若首页和健康检查均无响应，接入电脑再检查 `http://192.168.69.1`。用 SSH 或 USB ADB 运行以下只读检查。
+
+```sh
+systemctl list-jobs --no-pager
+systemctl --failed --no-pager
+systemctl show ufi-net-init adguardhome ufi-manager -p Id -p ActiveState -p SubState
+journalctl -b -o short-monotonic -u ufi-net-init -u adguardhome -n 25 --no-pager
+cat /sys/fs/ext4/mmcblk0p14/errors_count
+```
+
+旧版若显示网络初始化一直处于 `activating`，而 AdGuard Home 和管理程序一直等待，检查 `ufi-net-apply.sh` 是否同步启动 AdGuard Home。部署含 `systemctl --no-block start adguardhome` 的修复版本。进程号随启动变化，不能照抄上次的 PID。ext4 的 `recovery complete` 表示日志回放完成。若出现持续 I/O 错误或根分区只读，先保护数据再离线检查，切勿在已挂载根分区上执行修复。
+
 | 症状 | 原因 | 急救方案 |
 |---|---|---|
 | **连错上级 WiFi 找不到棒子 IP，热点也不见了** | STA 模式正在尝试连接错误/不可达的 WiFi | **方法 1**：插电运行状态下**长按 Reset 键 2 秒**强制拉起 `UFI-410-Manager` 热点；<br>**方法 2**：直接插电脑 USB 访问固定地址 `http://192.168.69.1`。 |

@@ -102,6 +102,22 @@ After ~30 seconds, the host enumerates a driverless **USB RNDIS adapter** (and o
 
 ## Phase 6: Troubleshooting & Recovery
 
+### Prolonged pale blue LED and unavailable console
+
+Find the dongle's IPv4 address in the router client list. From the same LAN, open `http://<device-ip>/api/health`. If it returns `"ok": true`, open the home page by IP. The single radio stops advertising the AP once connected upstream. Direct IP access also works when name resolution fails.
+
+If neither page responds, connect USB and check `http://192.168.69.1`. Run these read-only checks via SSH or USB ADB.
+
+```sh
+systemctl list-jobs --no-pager
+systemctl --failed --no-pager
+systemctl show ufi-net-init adguardhome ufi-manager -p Id -p ActiveState -p SubState
+journalctl -b -o short-monotonic -u ufi-net-init -u adguardhome -n 25 --no-pager
+cat /sys/fs/ext4/mmcblk0p14/errors_count
+```
+
+On older builds, if network setup stays `activating` while AdGuard Home and the console wait, check for a synchronous AdGuard Home start in `ufi-net-apply.sh`. Deploy the fix containing `systemctl --no-block start adguardhome`. PIDs change across boots. Never reuse a PID from an earlier log. An ext4 `recovery complete` line indicates completed journal replay. Persistent I/O errors or a read-only root filesystem call for data protection and offline checks. Never repair a mounted root filesystem in place.
+
 | Symptom | Cause | Recovery |
 |---|---|---|
 | **Lost access after bad WiFi config** | STA retrying unreachable SSID | **Option 1**: Hold **Reset for 2s** while powered on to force `UFI-410-Manager` AP;<br>**Option 2**: Plug into PC USB and open `http://192.168.69.1`. |

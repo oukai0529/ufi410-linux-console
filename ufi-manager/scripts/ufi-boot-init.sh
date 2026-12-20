@@ -6,7 +6,20 @@
 # 4. Enforce roam-guard safe state & apply saved WiFi AP+STA / 4G hotspot / USB RNDIS topology
 set -u
 
-DB="/var/lib/ufi-manager/ufi.db"
+# A rapid power cycle can leave a stale mDNS record and make Avahi select
+# ufi-2.local. Try once after the usual 120s address TTL, outside boot ordering.
+if [ "${1:-}" = --retry-mdns-name ]; then
+    grep -Eq '^host-name=ufi[[:space:]]*$' /etc/avahi/avahi-daemon.conf || exit 0
+    avahi=(org.freedesktop.Avahi / org.freedesktop.Avahi.Server)
+    name=$(busctl --timeout=3s call "${avahi[@]}" GetHostName) || exit 0
+    [[ $name =~ ^s\ \"ufi-[0-9]+\"$ ]] || exit 0
+    # Respect another live owner. Avahi also probes for conflicts on SetHostName.
+    if busctl --timeout=8s call -- "${avahi[@]}" ResolveHostName iisiu -1 -1 ufi.local -1 0 >/dev/null 2>&1; then
+        exit 0
+    fi
+    busctl --timeout=5s call "${avahi[@]}" SetHostName s ufi
+    exit $?
+fi
 
 # 0. eMMC Flash Longevity & RAM Log Protection (critical for 24/7 wall-plug operation on 4GB eMMC!)
 mount -o remount,noatime,commit=60 / 2>/dev/null || true
@@ -90,3 +103,9 @@ fi
 
 # Report failure to systemd. The console uses Wants= so it can still start on USB.
 /usr/local/sbin/ufi-net-apply.sh "$MODE" "$SSID" "$PASS" "$CHAN" "$HID" "$AP_IP" "$USB_IP"
+net_status=$?
+if command -v busctl >/dev/null && grep -qs '^host-name=ufi$' /etc/avahi/avahi-daemon.conf; then
+    systemd-run --quiet --collect --unit=ufi-mdns-retry --on-active=125s --timer-property=AccuracySec=5s \
+        /usr/local/sbin/ufi-boot-init.sh --retry-mdns-name || echo "WARN: mDNS retry not scheduled" >&2
+fi
+exit "$net_status"

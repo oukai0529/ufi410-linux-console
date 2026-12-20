@@ -30,6 +30,13 @@ nmcli() {
     esac
 }
 systemctl() { echo "systemctl $*" >> calls; }
+busctl() {
+    echo "busctl $*" >> calls
+    case "$*" in
+        *GetHostName) if [[ $scenario == normal ]]; then echo 's "ufi"'; else echo 's "ufi-2"'; fi ;;
+        *ResolveHostName*) [[ $scenario == occupied ]] ;;
+    esac
+}
 nohup() { [[ $scenario != ap_error ]]; }
 pgrep() { return 1; }
 pkill() { return 1; }
@@ -51,6 +58,9 @@ class BootTests(unittest.TestCase):
 
     def run_script(self, name, scenario="sta", mode="ap_sta", success=True):
         code = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        if name == "ufi-boot-init.sh":
+            # Only exercise the early mDNS branch. Never run mounts or setup on the host.
+            code = code.split("# 0. eMMC", 1)[0] + "\nexit 99\n"
         for directory in ("etc", "run", "opt", "sys", "proc", "tmp"):
             code = code.replace(f"/{directory}/", f"./{directory}/")
         proc = subprocess.run(
@@ -109,6 +119,17 @@ class BootTests(unittest.TestCase):
     def test_hostapd_failure_keeps_usb(self):
         _, conf, _ = self.network("ap_error", True, "ap_4g")
         self.assertNotIn("interface=wlan0", conf)
+
+    def test_mdns_retry_respects_live_owners_and_custom_names(self):
+        config = self.work / "etc/avahi/avahi-daemon.conf"
+        config.parent.mkdir()
+        calls = self.work / "calls"
+        for scenario in ("normal", "occupied", "custom", "stale"):
+            with self.subTest(scenario=scenario):
+                config.write_text("host-name=custom" if scenario == "custom" else "host-name=ufi")
+                calls.write_text("")
+                self.run_script("ufi-boot-init.sh", scenario, "--retry-mdns-name")
+                self.assertEqual("SetHostName s ufi" in calls.read_text(), scenario == "stale")
 
     def test_mux_keeps_selected_pin_high(self):
         for number in range(512, 516):

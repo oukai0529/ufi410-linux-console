@@ -5,6 +5,12 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [Unreleased]
+
+- Fixed a cold boot deadlock with AdGuard Home enabled. Bounded modem and network startup, restored timely AP fallback, and preserved USB DHCP when AP startup fails.
+- Preserved external SIM selection across repeated initialization and added a single delayed retry for transient mDNS name conflicts.
+- Commit incoming SMS and delivery jobs in one durable SQLite transaction before modem deletion. Added regression tests for startup, fallback and write failures.
+
 ## [v1.1.2] - 2026-12-20
 
 - Add generic regex screenshot sanitizer & complete AI Agent handover checklists / 新增通用关键词正则截图脱敏层并完善全套交接文档规范
