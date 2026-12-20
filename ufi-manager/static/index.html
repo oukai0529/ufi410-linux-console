@@ -7,7 +7,7 @@
   <meta name="theme-color" id="metaThemeColor" content="#000000" />
   <title>UFI-410 Console</title>
   <style>svg.ico{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;flex-shrink:0}svg.ico-sm{width:13px;height:13px}</style>
-  <link rel="stylesheet" href="/static/style.css?v=20261220k" />
+  <link rel="stylesheet" href="/static/style.css?v=20261220l" />
 </head>
 <body>
 <!-- Monochrome Lucide-style SVG Icon Sprite (Zero external deps) -->
@@ -1371,6 +1371,20 @@
               <label class="field">方式 B：SESSDATA（HttpOnly）<input type="password" id="inBiliSess" class="mono" placeholder="留空保留已存" /></label>
               <label class="field">bili_jct（CSRF）<input type="password" id="inBiliJct" class="mono" placeholder="留空保留已存" /></label>
             </div>
+            <hr class="divider" />
+            <div class="row-between" style="margin-bottom:6px">
+              <b style="font-size:12.5px">多账号管理（支持同时签多个 B 站号）</b>
+              <span class="stat-sub" id="ckBiliExtraCount">0 个副账号</span>
+            </div>
+            <div id="ckBiliExtraList" style="margin-bottom:8px"></div>
+            <div class="form-grid">
+              <label class="field">副账号备注<input type="text" id="inBiliExLabel" placeholder="如 副账号 / 小号" /></label>
+              <label class="field">副账号 SESSDATA<input type="password" id="inBiliExSess" class="mono" placeholder="粘贴 SESSDATA" /></label>
+              <label class="field">副账号 bili_jct<input type="password" id="inBiliExJct" class="mono" placeholder="粘贴 bili_jct" /></label>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm" onclick="addBiliExtraAccount()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>添加副账号</button>
+            </div>
           </div>
 
           <div class="card">
@@ -1609,6 +1623,6 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261220k"></script>
+<script src="/static/app.js?v=20261220l"></script>
 </body>
 </html>

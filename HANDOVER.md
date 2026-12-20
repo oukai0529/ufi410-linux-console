@@ -120,6 +120,10 @@
   - [x] **仪表盘未来定时脚本预告 + 实时服务/进程管理器 (`system_ctl.py` / `app.py` / `index.html` / `app.js`)**：支持查看未来 `12h / 24h / 48h` 按时间倒计时排序的计划脚本队列（含蜂窝静音标注），以及核心 systemd/守护服务一键安全重启/启停、按需引擎实时状态与 Top 12 内存/CPU 进程视图。
   - [x] **全套开源级文档**：撰写 [README.md](README.md)、[USER_MANUAL.md](USER_MANUAL.md)、[FLASH_AND_RECOVERY.md](FLASH_AND_RECOVERY.md)、[CHANGELOG.md](CHANGELOG.md)、[LICENSE](LICENSE)，并将本交接文档个人敏感信息（IMEI/WiFi名/本地路径）脱敏。
   - [x] **自动化零泄密发版工具链**：新增 [scripts/release.py](scripts/release.py) 与 GitHub Actions [.github/workflows/release.yml](.github/workflows/release.yml)；公开仓库严格只通过脱敏孤儿分支 `main` 发布（绝不推送含早期私有记录的旧 `master` 分支），推 `v*` 标签自动校验并构建发布 `ufi-manager-vX.Y.Z.tar.gz` GitHub Release。
+  - [x] **M12.1 (`v1.1.0`) — B 站多账号每日签到 + 本地零负载自动截图画廊 + 爆款级 README 重构**：
+    - `db.py` / `checkin_ctl.py` / `static/{index.html,app.js}` 新增 `bili_extra_accounts` 多账号支持（主账号 + 任意数量附加小号依次完成每日 65 经验 + 漫画/直播签到，凭据独立脱敏保存，已在真机完成双账号 65/65 实测通过）。
+    - 新增电脑本地零棒子负载截图引擎 [`scripts/gen_docs_screenshots.py`](scripts/gen_docs_screenshots.py)（纯 Python 标准库 Mock Server + CDP 协议直驱 Edge/Chrome Headless，零第三方依赖），15 秒内自动渲染全 13 模块的 **桌面横屏 (`1440×900`, 16 张含明亮/黑暗主题)** + **手机竖屏 (`390×844`, 13 张)** 共 29 张 100% 脱敏示例截图写入 `docs/screenshots/{desktop,mobile}/`，并无缝集成至 `scripts/release.py`（每次发版自动刷新，`--skip-screenshots` 可按需跳过）。
+    - 参考 `ccswitcher` / `Magpie` 视觉风格全面重构 `README.md`（居中 Hero + 动态徽章 + 明暗自适应顶图 + GitHub 原生 Mermaid 架构图与发版流程图 + 29 张横竖屏全模块可折叠画廊）。
 
 ---
 
@@ -131,7 +135,8 @@
 - [HANDOVER.md](HANDOVER.md) — 全局交接、硬件档案与内核避坑主文档
 - [AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) — 面向 Codex / AI Agent 的无线 HTTP 运维 API 与 `/opt/ufi-automations` 二次开发规范
 - [VERSION](VERSION) / [CHANGELOG.md](CHANGELOG.md) / [LICENSE](LICENSE) / [.github/workflows/release.yml](.github/workflows/release.yml) — 版本号、变更日志、MIT 协议与 GitHub Actions 自动发版流
-- `scripts/` — 宿主机工具链（`deploy_ufi_manager.py`、`release.py`、`ufi_adb.py`、`usb_ssh.ps1`、`flash_debian_9008.py`、`prepare_debian_flash.py`、`provision_step1_base.py`、`fix_win11_usb_drivers.ps1`）
+- `scripts/` — 宿主机工具链（`deploy_ufi_manager.py`、`gen_docs_screenshots.py`、`release.py`、`ufi_adb.py`、`usb_ssh.ps1`、`flash_debian_9008.py`、`prepare_debian_flash.py`、`provision_step1_base.py`、`fix_win11_usb_drivers.ps1`）
+- `docs/screenshots/{desktop,mobile}/` — 由 `scripts/gen_docs_screenshots.py` 自动生成的 29 张零隐私横竖屏示例截图
 - `ufi-manager/` — 自研全功能 Web 控制中心源码：
   - `app.py`、`db.py`、`system_ctl.py`、`modem_ctl.py`、`wifi_ctl.py`、`forwarder.py`、`dns_ctl.py`、`sub_cleaner.py`、`checkin_ctl.py`、`agent_ctl.py`、`market_ctl.py`、`news_ctl.py`
   - `static/{index.html,style.css,app.js}`（Shadcn UI / Vercel Geist 单套统一响应式 13 模块 SPA，单色 Lucide SVG 图标 + 日出日落自动主题）
@@ -141,13 +146,13 @@
 
 ---
 
-## 6. 开源仓库与自动化发版状态（v1.0.0 已正式上线 ✅）
+## 6. 开源仓库与自动化发版状态（v1.1.0 自动截图 + 自动发版流已上线 ✅）
 
 > **给后续接手 Agent（Codex / Claude Code / Antigravity）的无缝交接指南**：
 > - **公开 GitHub 仓库**：`https://github.com/oukai0529/ufi410-linux-console`（默认干净公开分支 **`main`**，已配置 10 个 Topics 标签）
-> - **首个正式发行版**：`https://github.com/oukai0529/ufi410-linux-console/releases/tag/v1.0.0`（GitHub Actions `#50610205233` 绿灯通过，自动挂载 `ufi-manager-v1.0.0.tar.gz` 与 `SHA256SUMS.txt`）
+> - **发行版**：`v1.0.0`、`v1.1.0` 均经 GitHub Actions 自动校验并挂载 `ufi-manager-vX.Y.Z.tar.gz` 与 `SHA256SUMS.txt`
 > - **严禁推送本地旧 `master` 分支**（保留为私有历史参考）；日常开发与发布请始终保持在 **`main`** 分支！
-> - **如何一键发布 `v1.1.0` / `v1.0.1` 新版本到 GitHub**：
+> - **如何一键发布 `v1.1.1` / `v1.2.0` 新版本到 GitHub**：
 >   1. 确认当前在 `main` 分支，改完代码并先用 `python scripts/deploy_ufi_manager.py` 部署到 410 棒子实测通过；
->   2. 运行：`python scripts/release.py --bump minor --notes "版本更新摘要" --push`（`--bump patch` 升小版本、`--bump minor` 升 `1.1.0`）；
->   3. 脚本会自动读取本地未追踪的 `build/keys/github_repo_token.txt`（仅本地留存，已被 `.gitignore` 忽略），执行全量防泄密体检、更新 `VERSION` 与 `CHANGELOG.md`、提交打 tag 并推送 GitHub，GitHub Actions 会自动在 ~15 秒内打包并发布新的正式 Release。
+>   2. 运行：`python scripts/release.py --bump minor --notes "版本更新摘要" --push`（`--bump patch` 升补丁版、`--bump minor` 升次版本；纯后端修改未动前端时可追加 `--skip-screenshots` 跳过自动重截图）；
+>   3. 脚本会在**电脑本地**自动调用 `scripts/gen_docs_screenshots.py` 重新渲染 29 张全脱敏横竖屏 UI 截图（对 410 棒子零负载）、执行双轮零泄密防线体检、更新 `VERSION` 与 `CHANGELOG.md`、提交打 tag，并读取本地未追踪的 `build/keys/github_repo_token.txt` 推送至 GitHub 触发 Actions 自动发布 Release。

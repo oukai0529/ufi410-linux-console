@@ -88,6 +88,7 @@ DEFAULT_SETTINGS = {
     "bili_stop_coin_lv6": False,
     "bili_live_sign": True,
     "bili_manga_sign": True,
+    "bili_extra_accounts": [],
     "tieba_enabled": True,
     "tieba_schedule_time": "07:30",
     "tieba_bduss": "",
@@ -448,7 +449,7 @@ class Database:
         out = {r["key"]: json.loads(r["value"]) for r in rows}
         if redact_secrets:
             out.pop("web_password_hash", None)
-            for sk in ("subclean_gist_token", "bili_sessdata", "bili_jct", "tieba_bduss", "tieba_stoken"):
+            for sk in ("subclean_gist_token", "bili_sessdata", "bili_jct", "bili_extra_accounts", "tieba_bduss", "tieba_stoken"):
                 if out.get(sk):
                     out[sk] = "***REDACTED***"
         return out

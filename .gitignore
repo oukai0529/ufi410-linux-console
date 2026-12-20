@@ -20,6 +20,7 @@ UFI103S刷机包+教程/
 *.jpg
 *.jpeg
 *.png
+!docs/screenshots/**/*.png
 *.webp
 
 # Private prompts, databases, secrets & SSH keys

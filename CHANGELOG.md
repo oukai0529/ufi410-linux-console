@@ -3,6 +3,10 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [v1.1.0] - 2026-12-20
+
+- 新增 Bilibili 多账号每日 65 经验与漫画自动签到；新增电脑本地零棒子负载全 13 模块横屏/竖屏脱敏界面截图生成器并集成至一键发版流；全面重构 README（居中 Hero + 明暗自适应顶图 + GitHub 原生 Mermaid 架构与发版图 + 29 张全界面画廊）
+
 ## [v1.0.0] - 2026-12-20
 
 ### Added

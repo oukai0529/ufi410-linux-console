@@ -142,6 +142,20 @@ class CheckinController:
                 ).fetchall()
             ]
 
+        extra_raw = self.db.get_setting("bili_extra_accounts", []) or []
+        extra_safe = []
+        for idx, acc in enumerate(extra_raw):
+            if not isinstance(acc, dict):
+                continue
+            extra_safe.append({
+                "id": str(acc.get("id") or f"bili_{idx + 2}"),
+                "label": str(acc.get("label") or f"副账号 #{idx + 2}"),
+                "uid": str(acc.get("uid") or ""),
+                "username": str(acc.get("username") or ""),
+                "enabled": bool(acc.get("enabled", True)),
+                "sessdata_set": bool((acc.get("sessdata") or "").strip()),
+                "jct_set": bool((acc.get("jct") or "").strip()),
+            })
         on_cell, cell_reason = _is_on_cellular_or_hotspot()
         return {
             "running": self._running,
@@ -162,6 +176,7 @@ class CheckinController:
                 "bili_stop_coin_lv6": bool(self.db.get_setting("bili_stop_coin_lv6", False)),
                 "bili_live_sign": bool(self.db.get_setting("bili_live_sign", True)),
                 "bili_manga_sign": bool(self.db.get_setting("bili_manga_sign", True)),
+                "bili_extra_accounts": extra_safe,
                 "tieba_enabled": bool(self.db.get_setting("tieba_enabled", True)),
                 "tieba_time": self.db.get_setting("tieba_schedule_time", "07:30") or "07:30",
                 "tieba_bduss_set": bool(self.db.get_setting("tieba_bduss", "")),
@@ -234,6 +249,42 @@ class CheckinController:
                     hh, mm = int(val[:2]), int(val[3:])
                     if 0 <= hh <= 23 and 0 <= mm <= 59:
                         updates[sk] = val
+
+        # Multi-account Bilibili management (add / delete / toggle without exposing raw cookies)
+        if b.get("bili_extra_add") or b.get("bili_extra_delete") or b.get("bili_extra_toggle"):
+            extras = list(self.db.get_setting("bili_extra_accounts", []) or [])
+            if b.get("bili_extra_add"):
+                na = dict(b["bili_extra_add"])
+                if na.get("cookie_raw"):
+                    ck = _parse_cookie_string(na["cookie_raw"])
+                    na["sessdata"] = ck.get("SESSDATA") or na.get("sessdata", "")
+                    na["jct"] = ck.get("bili_jct") or na.get("jct", "")
+                    na["uid"] = ck.get("DedeUserID") or na.get("uid", "")
+                    na["buvid3"] = ck.get("buvid3") or na.get("buvid3", "")
+                sd = str(na.get("sessdata") or "").strip()
+                jc = str(na.get("jct") or "").strip()
+                if sd and jc:
+                    aid = str(na.get("id") or f"bili_{int(time.time() * 1000) % 1000000}")
+                    extras = [x for x in extras if str(x.get("id")) != aid]
+                    extras.append({
+                        "id": aid,
+                        "label": str(na.get("label") or f"副账号 #{len(extras) + 2}").strip(),
+                        "sessdata": sd,
+                        "jct": jc,
+                        "uid": str(na.get("uid") or "").strip(),
+                        "buvid3": str(na.get("buvid3") or "").strip(),
+                        "username": str(na.get("username") or "").strip(),
+                        "enabled": True,
+                    })
+            if b.get("bili_extra_delete"):
+                del_id = str(b["bili_extra_delete"])
+                extras = [x for x in extras if str(x.get("id")) != del_id]
+            if b.get("bili_extra_toggle"):
+                tg = b["bili_extra_toggle"]
+                for x in extras:
+                    if str(x.get("id")) == str(tg.get("id")):
+                        x["enabled"] = bool(tg.get("enabled", True))
+            updates["bili_extra_accounts"] = extras
 
         if updates:
             self.db.set_settings(updates)
@@ -662,31 +713,135 @@ class CheckinController:
             return {"ok": False, "summary": err_msg}
 
     # =========================================================================
-    # 2. BILIBILI DAILY 65-EXP + LIVE/MANGA (2026 WBI + buvid3)
+    # 2. BILIBILI DAILY 65-EXP + LIVE/MANGA (2026 WBI + buvid3, Multi-Account!)
     # =========================================================================
     async def _run_bilibili(self, trigger_type: str) -> dict:
         t0 = time.monotonic()
-        sessdata = (self.db.get_setting("bili_sessdata", "") or "").strip()
-        jct = (self.db.get_setting("bili_jct", "") or "").strip()
-        uid_cfg = (self.db.get_setting("bili_uid", "") or "").strip()
-        buvid3 = (self.db.get_setting("bili_buvid3", "") or "").strip()
+        opts = {
+            "coin_target": max(0, min(5, int(self.db.get_setting("bili_coin_target", 5) or 0))),
+            "coin_reserve": max(0, int(self.db.get_setting("bili_coin_reserve", 5) or 0)),
+            "coin_like": bool(self.db.get_setting("bili_coin_like", True)),
+            "stop_lv6": bool(self.db.get_setting("bili_stop_coin_lv6", False)),
+            "do_live": bool(self.db.get_setting("bili_live_sign", True)),
+            "do_manga": bool(self.db.get_setting("bili_manga_sign", True)),
+        }
 
-        coin_target = max(0, min(5, int(self.db.get_setting("bili_coin_target", 5) or 0)))
-        coin_reserve = max(0, int(self.db.get_setting("bili_coin_reserve", 5) or 0))
-        coin_like = bool(self.db.get_setting("bili_coin_like", True))
-        stop_lv6 = bool(self.db.get_setting("bili_stop_coin_lv6", False))
-        do_live = bool(self.db.get_setting("bili_live_sign", True))
-        do_manga = bool(self.db.get_setting("bili_manga_sign", True))
+        accounts = []
+        p_sd = (self.db.get_setting("bili_sessdata", "") or "").strip()
+        p_jct = (self.db.get_setting("bili_jct", "") or "").strip()
+        if p_sd and p_jct:
+            accounts.append({
+                "id": "primary",
+                "label": "主账号",
+                "is_primary": True,
+                "sessdata": p_sd,
+                "jct": p_jct,
+                "uid": (self.db.get_setting("bili_uid", "") or "").strip(),
+                "buvid3": (self.db.get_setting("bili_buvid3", "") or "").strip(),
+            })
 
-        if not sessdata or not jct:
-            msg = "未配置 Bilibili SESSDATA 或 bili_jct，跳过每日经验任务"
+        extras = list(self.db.get_setting("bili_extra_accounts", []) or [])
+        for idx, ex in enumerate(extras):
+            if not isinstance(ex, dict) or not ex.get("enabled", True):
+                continue
+            sd = str(ex.get("sessdata") or "").strip()
+            jc = str(ex.get("jct") or "").strip()
+            if sd and jc:
+                accounts.append({
+                    "id": str(ex.get("id") or f"bili_{idx + 2}"),
+                    "label": str(ex.get("label") or f"副账号 #{idx + 2}"),
+                    "is_primary": False,
+                    "extra_idx": idx,
+                    "sessdata": sd,
+                    "jct": jc,
+                    "uid": str(ex.get("uid") or "").strip(),
+                    "buvid3": str(ex.get("buvid3") or "").strip(),
+                })
+
+        if not accounts:
+            msg = "未配置任何 Bilibili SESSDATA/bili_jct，跳过每日经验任务"
             self._log(msg)
             return {"ok": False, "summary": msg}
 
-        self._log("====== 开始执行 Bilibili 每日全量经验（最高 65 EXP）+ 签到 ======")
+        self._log(f"====== 开始执行 Bilibili 每日全量经验（共 {len(accounts)} 个账号，每号最高 65 EXP）======")
         os.makedirs(CHECKIN_DATA_DIR, exist_ok=True)
         run_logs_start = len(self.progress["logs"])
 
+        acct_reports = []
+        extras_dirty = False
+        for i, acc in enumerate(accounts):
+            if i > 0:
+                await asyncio.sleep(random.uniform(2.5, 4.0))
+            rep = await self._run_one_bilibili_account(acc, opts)
+            acct_reports.append(rep)
+            if not acc["is_primary"] and rep.get("ok"):
+                eidx = acc["extra_idx"]
+                if rep.get("uid") and extras[eidx].get("uid") != rep["uid"]:
+                    extras[eidx]["uid"] = rep["uid"]
+                    extras_dirty = True
+                if rep.get("username") and extras[eidx].get("username") != rep["username"]:
+                    extras[eidx]["username"] = rep["username"]
+                    extras_dirty = True
+                if rep.get("buvid3") and extras[eidx].get("buvid3") != rep["buvid3"]:
+                    extras[eidx]["buvid3"] = rep["buvid3"]
+                    extras_dirty = True
+
+        if extras_dirty:
+            self.db.set_setting("bili_extra_accounts", extras)
+
+        dur = round(time.monotonic() - t0, 1)
+        ok_cnt = sum(1 for r in acct_reports if r.get("ok"))
+        primary_rep = acct_reports[0]
+        if len(acct_reports) == 1:
+            combined_summary = primary_rep.get("summary", "")
+        else:
+            brief_parts = []
+            for r in acct_reports:
+                if r.get("ok"):
+                    brief_parts.append(f"{r['username']}(Lv.{r['level']}) {r['today_exp']}/65")
+                else:
+                    brief_parts.append(f"{r.get('label','账号')} 失败")
+            combined_summary = f"B站 {ok_cnt}/{len(acct_reports)} 账号完成：" + " · ".join(brief_parts) + f" ({dur}s)"
+
+        report = {
+            **primary_rep,
+            "ok": ok_cnt > 0,
+            "updated_at": time.time(),
+            "updated_str": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "account_count": len(acct_reports),
+            "accounts_ok": ok_cnt,
+            "accounts": acct_reports,
+            "duration_sec": dur,
+            "summary": combined_summary,
+        }
+        Path(LAST_BILI_PATH + ".tmp").write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        os.replace(LAST_BILI_PATH + ".tmp", LAST_BILI_PATH)
+
+        status_s = "ok" if ok_cnt == len(acct_reports) else ("warn" if ok_cnt > 0 else "error")
+        with self.db.conn() as c:
+            c.execute(
+                "INSERT INTO checkin_runs(service, trigger_type, status, summary, log_text, duration_sec, created_at) VALUES(?,?,?,?,?,?,?)",
+                ("bili", trigger_type, status_s, combined_summary, "\n".join(self.progress["logs"][run_logs_start:]), dur, time.time()),
+            )
+        self.db.log_event("info" if ok_cnt > 0 else "error", "checkin", combined_summary)
+        return report
+
+    async def _run_one_bilibili_account(self, acc: dict, opts: dict) -> dict:
+        t0 = time.monotonic()
+        label = acc.get("label", "主账号")
+        sessdata = acc["sessdata"]
+        jct = acc["jct"]
+        uid_cfg = acc.get("uid", "")
+        buvid3 = acc.get("buvid3", "")
+
+        coin_target = opts["coin_target"]
+        coin_reserve = opts["coin_reserve"]
+        coin_like = opts["coin_like"]
+        stop_lv6 = opts["stop_lv6"]
+        do_live = opts["do_live"]
+        do_manga = opts["do_manga"]
+
+        self._log(f"--- [{label}] 开始检查登录与每日任务 ---")
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=18)) as sess:
                 # 1. Auto-fetch buvid3 fingerprint if missing (critical for 2026 anti-risk-control)
@@ -699,7 +854,7 @@ class CheckinController:
                         ) as r:
                             j_spi = await r.json(content_type=None)
                         buvid3 = str((j_spi.get("data") or {}).get("b_3") or "")
-                        if buvid3:
+                        if buvid3 and acc.get("is_primary"):
                             self.db.set_setting("bili_buvid3", buvid3)
                     except Exception:
                         pass
@@ -721,15 +876,15 @@ class CheckinController:
                     j_nav = await r.json(content_type=None)
                 nav = j_nav.get("data") or {}
                 if not nav.get("isLogin"):
-                    err = "Bilibili 登录已失效（SESSDATA 过期），请在后台更新 Cookie！"
+                    err = f"[{label}] Bilibili 登录已失效（SESSDATA 过期），请在后台更新 Cookie！"
                     self._log(err)
                     if self.forwarder:
-                        self.forwarder.enqueue_event("checkin_alert", "B站登录失效", err)
+                        self.forwarder.enqueue_event("checkin_alert", f"B站登录失效({label})", err)
                     raise RuntimeError(err)
 
                 uname = str(nav.get("uname") or "")
                 mid = str(nav.get("mid") or uid_cfg)
-                if mid and mid != uid_cfg:
+                if mid and mid != uid_cfg and acc.get("is_primary"):
                     self.db.set_setting("bili_uid", mid)
                 money = float(nav.get("money") or 0)
                 lvl_info = nav.get("level_info") or {}
@@ -740,7 +895,7 @@ class CheckinController:
                 wbi = nav.get("wbi_img") or {}
                 img_key = str(wbi.get("img_url", "")).rsplit("/", 1)[-1].split(".")[0]
                 sub_key = str(wbi.get("sub_url", "")).rsplit("/", 1)[-1].split(".")[0]
-                self._log(f"B站登录有效：{uname} (Lv.{cur_level}, EXP {cur_exp}/{next_exp}, 硬币 {money})")
+                self._log(f"[{label}] B站登录有效：{uname} (Lv.{cur_level}, EXP {cur_exp}/{next_exp}, 硬币 {money})")
 
                 # 3. Check today's reward status (/x/member/web/exp/reward)
                 async with sess.get("https://api.bilibili.com/x/member/web/exp/reward", headers=headers, ssl=False) as r:
@@ -979,12 +1134,13 @@ class CheckinController:
                 )
                 self._log(summary)
 
-                report = {
+                return {
                     "ok": True,
-                    "updated_at": time.time(),
-                    "updated_str": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "id": acc.get("id", "primary"),
+                    "label": label,
                     "username": uname,
                     "uid": mid,
+                    "buvid3": buvid3,
                     "level": cur_level,
                     "cur_exp": cur_exp,
                     "next_exp": next_exp,
@@ -1002,24 +1158,8 @@ class CheckinController:
                     "duration_sec": dur,
                     "summary": summary,
                 }
-                Path(LAST_BILI_PATH + ".tmp").write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
-                os.replace(LAST_BILI_PATH + ".tmp", LAST_BILI_PATH)
-
-                with self.db.conn() as c:
-                    c.execute(
-                        "INSERT INTO checkin_runs(service, trigger_type, status, summary, log_text, duration_sec, created_at) VALUES(?,?,?,?,?,?,?)",
-                        ("bili", trigger_type, "ok", summary, "\n".join(self.progress["logs"][run_logs_start:]), dur, time.time()),
-                    )
-                self.db.log_event("info", "checkin", summary)
-                return report
         except Exception as e:
             dur = round(time.monotonic() - t0, 1)
-            err_msg = f"Bilibili 每日任务失败 ({dur}s): {e}"
+            err_msg = f"[{label}] Bilibili 每日任务失败 ({dur}s): {e}"
             self._log(err_msg)
-            with self.db.conn() as c:
-                c.execute(
-                    "INSERT INTO checkin_runs(service, trigger_type, status, summary, log_text, duration_sec, created_at) VALUES(?,?,?,?,?,?,?)",
-                    ("bili", trigger_type, "error", err_msg, "\n".join(self.progress["logs"][run_logs_start:]), dur, time.time()),
-                )
-            self.db.log_event("error", "checkin", err_msg)
-            return {"ok": False, "summary": err_msg}
+            return {"ok": False, "id": acc.get("id", "primary"), "label": label, "summary": err_msg}

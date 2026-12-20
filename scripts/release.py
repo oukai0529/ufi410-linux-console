@@ -16,7 +16,7 @@ Usage:
   python scripts/release.py --check
   python scripts/release.py v1.0.0 --notes "Initial public release" --push
   python scripts/release.py --bump minor --notes "Add new feature X" --push
-  python scripts/release.py --bump patch --notes "Bugfix Y" --push
+  python scripts/release.py --bump patch --notes "Bugfix Y" --skip-screenshots --push
 """
 import argparse
 import datetime
@@ -39,7 +39,7 @@ TOKEN_FILE = ROOT / "build" / "keys" / "github_repo_token.txt"
 SECRET_PATTERNS = [
     ("OpenAI/DeepSeek/Relay API Key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
     ("GitHub PAT", re.compile(r"\b(?:ghp|gho|github_pat)_[A-Za-z0-9_]{16,}\b")),
-    ("Bilibili SESSDATA", re.compile(r"[0-9a-f]{8}%2C\d{10}%2C[0-9a-f]{5}")),
+    ("Bilibili SESSDATA/JCT", re.compile(r"[0-9a-f]{8}%2C\d{10}%2C[0-9a-f]{5}")),
     ("Baidu Tieba BDUSS", re.compile(r"AAA[A-Za-z0-9_-]{30,}")),
     ("Private SSH/PEM Key", re.compile(r"-----BEGIN (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY-----")),
 ]
@@ -86,8 +86,10 @@ def audit_tree(files: list[str] | None = None) -> list[str]:
         if sz > MAX_FILE_BYTES:
             errors.append(f"[TOO_LARGE] {rel} ({sz / 1048576:.2f} MB > 2 MB)")
             continue
-        # Do not scan this script's own regex literal definitions
+        # Do not scan this script's own regex literal definitions or binary image assets
         if rel.replace("\\", "/") == "scripts/release.py":
+            continue
+        if fp.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bin", ".img", ".tar", ".gz"}:
             continue
         try:
             txt = fp.read_text(encoding="utf-8", errors="ignore")
@@ -200,12 +202,28 @@ def push_to_github(branch: str, tag: str | None = None):
             raise RuntimeError(f"git push tag failed: {err.strip()}")
 
 
+def refresh_screenshots():
+    """Regenerates all sanitized Desktop (1440x900) & Mobile (390x844) UI screenshots locally (zero stick load)."""
+    gen_script = ROOT / "scripts" / "gen_docs_screenshots.py"
+    if not gen_script.is_file():
+        print("[screenshots] scripts/gen_docs_screenshots.py not found, skipping.")
+        return
+    print("[screenshots] Regenerating sanitized Desktop & Mobile UI gallery locally (zero stick load)...")
+    res = subprocess.run([sys.executable, str(gen_script)], cwd=str(ROOT))
+    if res.returncode != 0:
+        raise RuntimeError(
+            "Screenshot generation failed! Ensure Edge/Chrome is available locally, "
+            "or re-run with --skip-screenshots for backend-only hotfixes."
+        )
+
+
 def main():
     ap = argparse.ArgumentParser(description="Safe automated Git & GitHub release manager for UFI-410")
     ap.add_argument("version", nargs="?", help="Explicit version (e.g. v1.0.0 or 1.1.0)")
     ap.add_argument("--bump", choices=["patch", "minor", "major"], help="Auto-increment VERSION")
     ap.add_argument("--notes", default="", help="Release notes appended to CHANGELOG.md")
     ap.add_argument("--check", action="store_true", help="Run zero-secret audit only and exit")
+    ap.add_argument("--skip-screenshots", action="store_true", help="Skip auto-regenerating docs/screenshots/ PNGs")
     ap.add_argument("--push", action="store_true", help="Push branch and tag to GitHub origin")
     ap.add_argument("--branch", default="main", help="Public release branch name (default: main)")
     args = ap.parse_args()
@@ -238,6 +256,10 @@ def main():
             f"Current branch is '{cur_branch}', expected sanitized public branch '{args.branch}'. "
             f"Switch to '{args.branch}' first so legacy private history is never pushed!"
         )
+
+    # 2. Auto-refresh sanitized UI screenshots locally (zero stick load) unless explicitly skipped
+    if not args.skip_screenshots:
+        refresh_screenshots()
 
     VERSION_FILE.write_text(new_ver + "\n", encoding="utf-8")
     update_changelog(tag, args.notes)

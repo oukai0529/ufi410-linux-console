@@ -1651,10 +1651,28 @@ async function loadCheckin() {
     const lb = d.last_bili || {};
     const lt = d.last_tieba || {};
 
-    document.getElementById("ckBiliExp").textContent = lb.today_exp !== undefined ? `${lb.today_exp} / 65` : "-- / 65";
-    document.getElementById("ckBiliMeta").textContent = lb.username
-      ? `${lb.username} (Lv.${lb.level}) · 余币 ${lb.money} · ${lb.updated_str}`
-      : (cfg.bili_sessdata_set ? "凭据已配置 · 等待运行" : "尚未配置 B 站 Cookie");
+    const accts = lb.accounts || [];
+    if (accts.length > 1) {
+      const okN = accts.filter(a => a.ok).length;
+      document.getElementById("ckBiliExp").textContent = `${okN}/${accts.length} 账号`;
+      document.getElementById("ckBiliMeta").textContent = accts.map(a => a.ok ? `${a.username}(${a.today_exp}/65)` : `${a.label}:失败`).join(" · ");
+    } else {
+      document.getElementById("ckBiliExp").textContent = lb.today_exp !== undefined ? `${lb.today_exp} / 65` : "-- / 65";
+      document.getElementById("ckBiliMeta").textContent = lb.username
+        ? `${lb.username} (Lv.${lb.level}) · 余币 ${lb.money} · ${lb.updated_str}`
+        : (cfg.bili_sessdata_set ? "凭据已配置 · 等待运行" : "尚未配置 B 站 Cookie");
+    }
+    const exList = cfg.bili_extra_accounts || [];
+    const exCntEl = document.getElementById("ckBiliExtraCount");
+    const exBox = document.getElementById("ckBiliExtraList");
+    if (exCntEl) exCntEl.textContent = `${exList.length} 个副账号`;
+    if (exBox) {
+      exBox.innerHTML = exList.length ? exList.map(a => `
+        <div class="row-between" style="padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:5px;font-size:12px">
+          <div><b>${esc(a.username || a.label)}</b> <span class="stat-sub mono">${a.uid ? `UID ${esc(a.uid)}` : esc(a.label)}</span> · <span class="pill ${a.sessdata_set && a.jct_set ? "ok" : "warn"}">${a.sessdata_set && a.jct_set ? "凭据已存" : "缺失"}</span></div>
+          <button class="btn btn-sm btn-danger" onclick="delBiliExtraAccount('${esc(a.id)}')">删</button>
+        </div>`).join("") : `<div class="stat-sub">暂无额外副账号</div>`;
+    }
     if (lb.tasks) {
       const t = lb.tasks;
       document.getElementById("ckBiliTasks").textContent =
@@ -1788,6 +1806,22 @@ async function saveCheckinConfig() {
   ["inBiliRaw", "inBiliSess", "inBiliJct", "inTiebaRaw", "inTiebaBduss", "inTiebaStoken"].forEach(id => {
     document.getElementById(id).value = "";
   });
+  loadCheckin();
+}
+
+async function addBiliExtraAccount() {
+  const label = document.getElementById("inBiliExLabel").value.trim() || "副账号";
+  const sessdata = document.getElementById("inBiliExSess").value.trim();
+  const jct = document.getElementById("inBiliExJct").value.trim();
+  if (!sessdata || !jct) { toast("请填写副账号 SESSDATA 和 bili_jct", "err"); return; }
+  await postAction("/api/checkin/config", { bili_extra_add: { label, sessdata, jct } });
+  ["inBiliExLabel", "inBiliExSess", "inBiliExJct"].forEach(id => { document.getElementById(id).value = ""; });
+  loadCheckin();
+}
+
+async function delBiliExtraAccount(id) {
+  if (!confirm("确定移除该 B 站副账号？")) return;
+  await postAction("/api/checkin/config", { bili_extra_delete: id });
   loadCheckin();
 }
 
