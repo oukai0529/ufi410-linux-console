@@ -664,13 +664,13 @@ class ModemController:
             props = sms.get("properties", {})
             content = sms.get("content", {})
             state = props.get("state", "")
-            pdu_type = props.get("pdu-type", "")
-            # Only ingest fully received incoming SMS
-            if state != "received" and pdu_type != "deliver":
+            # A multipart SMS is already a "deliver" PDU while still receiving.
+            # Do not commit or delete it until ModemManager has every segment.
+            if state != "received":
                 continue
             peer = content.get("number", "") or "未知号码"
             text = content.get("text", "")
-            ts = props.get("timestamp", "")
+            ts = _clean_mm(props.get("timestamp"))
 
             if not text and content.get("data"):
                 text = f"[二进制短信] {content.get('data')}"

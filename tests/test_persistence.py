@@ -86,6 +86,42 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM sms_messages").fetchone()[0], 1)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM forward_queue").fetchone()[0], 2)
 
+    def test_partial_deliver_is_left_on_modem(self):
+        async def poll(state):
+            self.modem._mm_json = AsyncMock(side_effect=[
+                {"modem.messaging.sms": ["/SMS/7"]},
+                {"sms": {"properties": {"state": state, "pdu-type": "deliver"},
+                         "content": {"number": "demo", "text": "sample message"}}},
+            ])
+            return await self.modem.poll_incoming_sms()
+
+        with patch("modem_ctl.run_cmd", new_callable=AsyncMock) as command, \
+                patch("forwarder._dispatch_automation_hooks_sync"):
+            self.assertEqual(asyncio.run(poll("receiving")), 0)
+            command.assert_not_called()
+            self.assertEqual(asyncio.run(poll("received")), 1)
+            command.assert_awaited_once()
+
+    def test_unset_clock_does_not_match_a_future_inbox_row(self):
+        self.assertTrue(self.forward.receive_sms(*self.message))
+        with patch("db.time.time", return_value=15):
+            self.assertTrue(self.forward.receive_sms(*self.message))
+            self.assertFalse(self.forward.receive_sms(*self.message))
+
+    def test_modem_replay_after_reboot_uses_timestamp_and_sim(self):
+        def receive(sim, stamp):
+            return self.forward.receive_sms("demo", "same", "2", sim, "", stamp)
+
+        first = "2026-12-21T01:00:00+08:00"
+        self.assertTrue(receive("sim-a", first))
+        with patch("db.time.time", return_value=15):
+            self.assertFalse(receive("sim-a", first))
+            self.assertTrue(receive("sim-b", first))
+            self.assertTrue(receive("sim-b", "2026-12-21T01:00:03+08:00"))
+        with self.db.conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM sms_messages").fetchone()[0], 3)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM forward_queue").fetchone()[0], 6)
+
 
 if __name__ == "__main__":
     unittest.main()

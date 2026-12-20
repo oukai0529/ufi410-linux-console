@@ -4,6 +4,7 @@ SQLite storage layer (WAL mode) for UFI-Manager on UFI103S_V02 (MSM8916 Debian 1
 Designed for low RAM / low eMMC wear while keeping complete SMS, call, traffic,
 forwarding rule/queue, and system configuration persistence.
 """
+import datetime
 import hashlib
 import hmac
 import json
@@ -532,14 +533,29 @@ class Database:
         """Return (id, duplicate). An incoming message can share the queue transaction."""
         now = time.time()
         fp = hashlib.sha256(f"{direction}|{peer}|{body}".encode("utf-8")).hexdigest()[:24]
-        dedup_sec = int(self.get_setting("sms_dedup_seconds", 30) or 30)
+        dedup_sec = int(self.get_setting("sms_dedup_seconds", 30) or 0)
         max_keep = max(50, int(self.get_setting("sms_max_keep", 500) or 500))
         with (self.conn() if connection is None else nullcontext(connection)) as c:
             if direction == "in" and dedup_sec > 0:
-                dup = c.execute(
-                    "SELECT id FROM sms_messages WHERE fingerprint=? AND created_at > ?",
-                    (fp, now - dedup_sec),
-                ).fetchone()
+                # A modem copy may survive a reboot between SQLite commit and
+                # deletion. Its network timestamp survives a lost local clock.
+                try:
+                    stamp = datetime.datetime.fromisoformat(sms_timestamp)
+                except (TypeError, ValueError):
+                    stamp = None
+                if stamp and stamp.year >= 2000 and "T" in sms_timestamp:
+                    dup = c.execute(
+                        "SELECT id FROM sms_messages WHERE fingerprint=? AND sim_iccid=? AND sms_timestamp=?",
+                        (fp, sim_iccid, sms_timestamp),
+                    ).fetchone()
+                else:
+                    # With no reliable SMS timestamp, bound BOTH ends: pre-NTP
+                    # 'now' may be years earlier than existing inbox records.
+                    dup = c.execute(
+                        """SELECT id FROM sms_messages WHERE fingerprint=? AND sim_iccid=?
+                           AND created_at > ? AND created_at <= ?""",
+                        (fp, sim_iccid, now - dedup_sec, now),
+                    ).fetchone()
                 if dup:
                     return dup["id"], True
             cur = c.execute(
@@ -646,7 +662,6 @@ class Database:
                     fixed += 1
 
             # Merge any 1970-* traffic_daily rows into today's real date
-            import datetime
             today = datetime.date.today().isoformat()
             bad_days = c.execute(
                 "SELECT day, sim_iccid, iface, rx_bytes, tx_bytes FROM traffic_daily WHERE day < '2025-01-01'"
@@ -670,7 +685,6 @@ class Database:
 
     def prune_and_optimize(self) -> dict:
         """Enforces user-configured retention caps and checkpoints WAL to minimize eMMC wear & bloat."""
-        import datetime
         sms_keep = max(50, int(self.get_setting("sms_max_keep", 500) or 500))
         call_keep = max(50, int(self.get_setting("call_max_keep", 300) or 300))
         queue_keep = max(50, int(self.get_setting("queue_max_keep", 300) or 300))
