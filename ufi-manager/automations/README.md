@@ -1,39 +1,39 @@
 # UFI-410 On-Device Automation Server (`/opt/ufi-automations`)
 
-> On-device reference for AI coding agents and automation scripts (`Codex`, `Claude Code`, `Antigravity`, etc.). See repository root `AGENT_DEV_GUIDE.md` ([中文](../../AGENT_DEV_GUIDE.md) | [English](../../docs/en/AGENT_DEV_GUIDE.md)) for full architecture details.
+> On-device reference for AI coding agents (`Codex`, `Claude Code`, `Antigravity`, on-device `ufi-agent`). See repository root `AGENT_DEV_GUIDE.md` ([中文](../../AGENT_DEV_GUIDE.md) | [English](../../docs/en/AGENT_DEV_GUIDE.md)) and `HANDOVER.md` ([中文](../../HANDOVER.md) | [English](../../docs/en/HANDOVER.md)) for full architecture, screenshot sync, and release rules.
 
-This directory is pre-scaffolded on the **UFI103S_V02 (Snapdragon 410 MSM8916, 4x Cortex-A53, Debian 12 aarch64)** to deploy lightweight 24/7 automations without modifying core `/opt/ufi-manager` files.
+This directory is pre-scaffolded on **UFI103S_V02 (Snapdragon 410 MSM8916, 4x Cortex-A53, Debian 12 aarch64)** to deploy lightweight 24/7 automations and declarative configs without modifying core `/opt/ufi-manager` files.
 
 ## 1. Resource Budget & Hardware Safety Rules
-- **CPU**: 4x ARM Cortex-A53 (`200..1000 MHz`, idle load `~0.08`). Plenty of headroom for Python/Bash bots, webhooks, schedulers, and parsers.
-- **RAM**: `~373 MB` usable Linux RAM + `256 MB` LZ4 ZRAM (`~250 MB` free). Keep each background daemon under **`60–96 MB` RSS** (avoid heavy Node.js/Chromium/JVM; prefer Python 3.11 `asyncio`/`aiohttp`/`sqlite3` or Go/Rust/Bash).
-- **eMMC Flash**: `~2.4 GB` free ext4 mounted with `noatime,commit=60` and RAM-only `journald` (`Storage=volatile`). **Never write high-frequency debug logs to disk**; log to `stdout`/`stderr` (RAM journald) or `/tmp` (`tmpfs`).
-- **CRITICAL HARDWARE RULE**: **NEVER** write to `/sys/class/leds/mmc0::/*` (instant Linux 6.4 kernel panic). Only touch `green:internet` / `red:os` / `blue:wifi` if controlling LEDs.
+- **CPU**: 4x ARM Cortex-A53 (`200..1000 MHz`, idle load `~0.08`). Ideal for Python 3.11 `asyncio`/`aiohttp`/`sqlite3`, Bash, or small static Go binaries.
+- **RAM**: `~373 MB` usable Linux RAM + `256 MB` LZ4 ZRAM (`~190–250 MB` free). Keep each persistent daemon under **`60–96 MB` RSS**; avoid Node.js, headless Chromium, or JVM.
+- **eMMC Flash**: `~2.2–2.4 GB` free ext4 mounted `noatime,commit=60` with RAM-only `journald` (`Storage=volatile`, 12 MB). Write scratch/temp files to `/tmp` (`tmpfs`) and log to `stdout`/`stderr`.
+- **Global Heavy-Job Lock**: Acquire `flock /tmp/ufi-heavy.lock` for any heavy scheduled task (proxy cleaning, check-ins, market/news jobs) to serialize execution on 512 MB RAM, and skip non-urgent jobs while on cellular/hotspot mode.
+- **CRITICAL HARDWARE RULES (NEVER VIOLATE)**:
+  1. **NEVER** touch `/sys/class/leds/mmc0::/*` (instant Linux 6.4 kernel panic). On `UFI103S_V02`, real RGB LEDs are wired to **Red=`gpio534` (GPIO 22), Green=`gpio533` (GPIO 21), Blue=`gpio532` (GPIO 20)** — control via `system_ctl.py` / `POST /api/system/led/test`.
+  2. **NEVER** read QFPROM secure rows `0x0005c000+0x00..0xBF` or dump `/sys/kernel/debug/regmap/0-00/registers` (triggers TrustZone XPU or PM8916 PON/WDOG hardware reset).
+  3. **NEVER** run `iw dev wlan0 set type __ap` directly while `wcn36xx` is live — use `/usr/local/sbin/ufi-net-apply.sh` or the Web API.
 
 ## 2. Directory Layout
+- `/opt/ufi-automations/.git/`: Auto-committed Git snapshots created whenever `ufi-agent` edits configs (supports 1-click rollback).
+- `/opt/ufi-automations/config/`:
+  - `market_watch.json` — Watchlist, price alerts (`below`/`above`/`pct_drop`/`pct_rise`), and `SGOV` monthly ex-dividend monitor.
+  - `news_feeds.json` — Curated AI/Tech RSS/Atom feeds and filter keywords.
 - `/opt/ufi-automations/hooks/on_event.d/`:
-  - Event-driven executables (`chmod +x`). Automatically invoked by `UFI-Manager` whenever an event occurs (`sms_in`, `call_in`, `boot`, `sim_change`, `quota_alert`, `thermal_alert`, `heartbeat`).
-  - Receives full JSON context on **`stdin`** and environment variables: `UFI_EVENT_TYPE`, `UFI_SENDER`, `UFI_CONTENT`, `UFI_OPERATOR`, `UFI_ICCID`.
-  - Timeout per hook: `25s`. Files ending in `.sample`, `.md`, or `.txt` are ignored.
+  - Executable event hooks (`chmod +x`; `.sample`/`.md`/`.txt` ignored), invoked asynchronously (25s timeout) on `sms_in`, `call_in`, `boot`, `sim_change`, `quota_alert`, `thermal_alert`, `heartbeat` with JSON on `stdin` and `UFI_EVENT_TYPE` / `UFI_SENDER` / `UFI_CONTENT` / `UFI_OPERATOR` / `UFI_ICCID`.
 - `/opt/ufi-automations/services/<name>/run.sh`:
-  - Long-running daemons managed by the pre-installed resource-capped template `ufi-auto@<name>.service` (`MemoryMax=96M`, `CPUQuota=60%`, `Nice=10`):
+  - Persistent daemons managed via resource-capped `ufi-auto@<name>.service` (`MemoryMax=96M`, `CPUQuota=60%`, `Nice=10`):
     ```bash
     chmod +x /opt/ufi-automations/services/mybot/run.sh
     systemctl enable --now ufi-auto@mybot
     ```
-- `/opt/ufi-automations/jobs/`:
-  - Scheduled scripts invoked via `/etc/cron.d/` or `systemd` timers.
+- `/opt/ufi-automations/jobs/`: Scheduled scripts invoked via `/etc/cron.d/` or systemd timers.
 
-## 3. Built-in `ufi-cli` Helper
-Any script can call `/usr/local/bin/ufi-cli`:
-- `ufi-cli status` — Full JSON snapshot (modem, SIM, signal, CPU/Modem °C, WiFi, memory).
-- `ufi-cli sms-list 20` — Latest 20 SMS messages from `/var/lib/ufi-manager/ufi.db` as JSON.
-- `ufi-cli send-sms "+8613800138000" "Hello"` — Send SMS via ModemManager.
-- `ufi-cli push "Custom Title" "Message body"` — Deliver notification via all enabled email/push channels in `UFI-Manager` (with offline retry queue).
+## 3. Built-in On-Device CLIs (`/usr/local/bin/`)
+- `ufi-cli status` / `sms-list 20` / `send-sms "<num>" "<text>"` / `push "<title>" "<body>"`
+- `ufi-agent "<natural language instruction>"` (or interactive REPL) — Codex-style pure-Python local ops agent with multi-provider hot-swap, `direct_only` protection, 5 safe tools, and automatic Git snapshots.
 
-## 4. Wireless HTTP Control API (When Stick Is Plugged Into Wall Socket)
-When connected to the stick's WiFi (`http://192.168.68.1`) or same LAN (`http://ufi.local`) or USB (`http://192.168.69.1`):
-1. `POST /api/auth/login` `{"username":"admin","password":"<pwd>"}` -> returns `{"data":{"token":"..."}}`.
-2. Pass `Authorization: Bearer <token>` to:
-   - `POST /api/system/exec` `{"cmd":"...","cwd":"/opt/ufi-automations","timeout":60}`
-   - `POST /api/system/file` `{"action":"read|write|list","path":"/opt/ufi-automations/...","content":"...","mode":493}`
+## 4. Wireless HTTP Control API (Wall-Adapter Mode)
+Reachable via AP (`http://192.168.68.1`), LAN (`http://ufi.local`), or USB (`http://192.168.69.1`):
+1. `POST /api/auth/login` `{"username":"admin","password":"<pwd>"}` -> `{"data":{"token":"..."}}`.
+2. Pass `Authorization: Bearer <token>` to `POST /api/system/exec` or `POST /api/system/file`.

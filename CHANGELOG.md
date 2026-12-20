@@ -5,6 +5,10 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [v1.1.2] - 2026-12-20
+
+- Add generic regex screenshot sanitizer & complete AI Agent handover checklists / 新增通用关键词正则截图脱敏层并完善全套交接文档规范
+
 ## [v1.1.1] - 2026-12-20
 
 - Bilingual EN/ZH docs, neutral technical wording, compact ASCII architecture & sanitized demo screenshots / 新增全套中英双语文档、规范中性技术措辞、恢复紧凑架构图与脱敏示例截图

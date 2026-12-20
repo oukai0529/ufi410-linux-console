@@ -25,6 +25,7 @@ import json
 import math
 import mimetypes
 import os
+import re
 import shutil
 import socket
 import socketserver
@@ -451,6 +452,41 @@ def build_demo_api_payloads() -> dict:
     }
 
 
+DEMO_PHRASE_REPLACES = [
+    ("检测到漫游（如 giffgaff）自动禁止/切断移动数据，零流量偷跑", "检测到国际漫游状态自动禁止/切断移动数据，防止产生漫游流量费用"),
+    ("例如 giffgaff 卡的 ICCID", "输入需永久禁流的漫游保号卡 ICCID"),
+    ("giffgaff 余额 (*100#)", "余额查询 (*100#)"),
+    ("英国 giffgaff 内地漫游发送", "支持漫游保号卡发送"),
+    ("宿舍低存在感", "室内低存在感"),
+    ("宿舍睡觉不晃眼，高温红灯告警仍保留", "夜间防光污染，高温红灯告警仍保留"),
+    ("宿舍/内网直连秒拉", "局域网内直连拉取"),
+    ("防止偷跑流量", "避免产生蜂窝流量"),
+]
+
+# Generic fallback regexes: even if future edits rephrase static HTML/JS strings,
+# personal carrier or location hints are still neutralized automatically in demo screenshots.
+DEMO_GENERIC_REGEXES = [
+    (re.compile(r"英国\s*giffgaff", re.IGNORECASE), "国际漫游保号卡"),
+    (re.compile(r"giffgaff", re.IGNORECASE), "漫游保号卡"),
+    (re.compile(r"香港中国电信(?:大湾区)?蓝卡"), "国际漫游保号卡"),
+    (re.compile(r"港卡"), "漫游卡"),
+    (re.compile(r"家里/宿舍|家/宿舍|全屋/全宿舍"), "室内/局域网"),
+    (re.compile(r"宿舍"), "室内"),
+    (re.compile(r"零流量偷跑"), "零蜂窝流量消耗"),
+    (re.compile(r"偷跑流量"), "消耗蜂窝流量"),
+    (re.compile(r"fastaitoken\.com", re.IGNORECASE), "relay.example.com"),
+]
+
+
+def sanitize_demo_text(text: str) -> str:
+    """Applies phrase + generic regex sanitization strictly in memory for public demo screenshots."""
+    for old, new in DEMO_PHRASE_REPLACES:
+        text = text.replace(old, new)
+    for pat, repl in DEMO_GENERIC_REGEXES:
+        text = pat.sub(repl, text)
+    return text
+
+
 class DemoHTTPHandler(http.server.BaseHTTPRequestHandler):
     payloads: dict = {}
 
@@ -469,25 +505,15 @@ class DemoHTTPHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path == "/":
-            html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-            # Neutralize personal carrier/location hints ONLY in memory for public demo screenshots
-            # (never modifies ufi-manager/static/index.html or the live device).
-            for old, new in [
-                ("检测到漫游（如 giffgaff）自动禁止/切断移动数据，零流量偷跑", "检测到国际漫游状态自动禁止/切断移动数据，防止产生漫游流量费用"),
-                ("例如 giffgaff 卡的 ICCID", "输入需永久禁流的漫游保号卡 ICCID"),
-                ("giffgaff 余额 (*100#)", "余额查询 (*100#)"),
-                ("英国 giffgaff 内地漫游发送", "支持漫游保号卡发送"),
-                ("宿舍低存在感", "室内低存在感"),
-                ("宿舍睡觉不晃眼，高温红灯告警仍保留", "夜间防光污染，高温红灯告警仍保留"),
-                ("宿舍/内网直连秒拉", "局域网内直连拉取"),
-                ("防止偷跑流量", "避免产生蜂窝流量"),
-            ]:
-                html = html.replace(old, new)
+            html = sanitize_demo_text((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
             return self._send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8")
         if path.startswith("/static/"):
             fp = STATIC_DIR / path[len("/static/"):]
             if fp.is_file():
                 ct = mimetypes.guess_type(str(fp))[0] or "application/octet-stream"
+                if fp.suffix.lower() in {".js", ".html"}:
+                    txt = sanitize_demo_text(fp.read_text(encoding="utf-8"))
+                    return self._send_bytes(200, txt.encode("utf-8"), f"{ct}; charset=utf-8")
                 return self._send_bytes(200, fp.read_bytes(), f"{ct}; charset=utf-8")
             return self._send_bytes(404, b"not found", "text/plain")
         if path in self.payloads:

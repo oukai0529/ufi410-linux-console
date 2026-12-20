@@ -56,10 +56,23 @@
 
 ---
 
-## 5. Automated Release Workflow (For Future Agents)
+## 5. Mandatory Rules for Future AI Agents (Self-Sufficient Handover)
 
-- **Public Repo**: `https://github.com/oukai0529/ufi410-linux-console` (clean public branch **`main`** only — **NEVER push legacy `master`**!).
-- **Release Procedure**:
-  1. Stay on `main`, edit code, and test live via `python scripts/deploy_ufi_manager.py`.
-  2. Run `python scripts/release.py --bump patch --notes "EN summary / 中文摘要" --push` (or `--bump minor`; pass `--skip-screenshots` if UI did not change).
-  3. The script automatically refreshes all 29 zero-PII screenshots locally, runs dual-pass secret & 2 MB file audits, bumps `VERSION` & `CHANGELOG.md`, commits & tags, pushes using local gitignored `build/keys/github_repo_token.txt`, and triggers GitHub Actions to publish the Release archive + `SHA256SUMS.txt`.
+1. **Branch & Secret Hygiene**:
+   - Public repo: `https://github.com/oukai0529/ufi410-linux-console`. Always work and release strictly on clean branch **`main`** (**NEVER push legacy `master`**).
+   - Never commit real API keys, cookies, SMTP credentials, phone numbers, IMEIs/EIDs, WiFi passwords, proxy URLs, or `build/keys/github_repo_token.txt`.
+2. **Bilingual Docs, Neutral Wording & Compact Diagrams**:
+   - Keep the **on-device Web Console UI Chinese-only** (conserving 4 GB eMMC space), while maintaining **full English + Chinese parity across all Markdown documentation**: whenever editing root Chinese docs (`README_zh.md`, `USER_MANUAL.md`, `FLASH_AND_RECOVERY.md`, `AGENT_DEV_GUIDE.md`, `HANDOVER.md`), synchronize `README.md` and `docs/en/*.md`. English docs reuse the exact same `docs/screenshots/` images.
+   - Keep wording neutral and engineering-focused across all public docs and new UI labels (avoid personal carrier names, personal locations, or private relay domains).
+   - Keep architecture diagrams as **compact borderless ASCII code blocks (<= 71 columns)** rather than oversized Mermaid diagrams.
+3. **Syncing `scripts/gen_docs_screenshots.py` When Modifying UI or APIs**:
+   - `gen_docs_screenshots.py` runs 100% locally with synthetic zero-PII Mock APIs (zero stick load) and includes layered phrase + generic regex sanitization (`sanitize_demo_text()`) across `index.html` and `app.js`.
+   - **Added new `/api/...` endpoints**: Add synthetic mock responses in `build_demo_payloads()` so new UI cards render populated demo data instead of empty placeholders.
+   - **Added new top-level sidebar tabs (14+)**: Add them to the Desktop & Mobile capture lists in `gen_docs_screenshots.py` and the gallery tables in `README.md` & `README_zh.md`.
+4. **Standard Test & Bilingual Release Procedure**:
+   - Deploy and test on-device via `python scripts/deploy_ufi_manager.py`.
+   - Release from `main` using a **bilingual summary**:
+     ```bash
+     python scripts/release.py --bump patch --notes "<EN summary> / <中文摘要>" --push
+     ```
+     (Use `--bump minor` for features; pass `--skip-screenshots` only when UI/screenshots are unchanged.) The script automatically refreshes all 29 zero-PII screenshots locally, runs dual-pass secret & 2 MB audits, bumps `VERSION`, updates both `CHANGELOG.md` and `docs/en/CHANGELOG.md`, commits & tags with the bilingual message, and pushes via gitignored `build/keys/github_repo_token.txt` to trigger GitHub Actions Release publishing.

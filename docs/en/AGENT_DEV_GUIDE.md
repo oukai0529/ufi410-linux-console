@@ -94,3 +94,18 @@ systemctl enable --now ufi-auto@my_bot
 3. **NEVER run `iw dev wlan0 set type __ap` directly while `wcn36xx` is live** — always switch modes via `/usr/local/sbin/ufi-net-apply.sh` or the Web API.
 4. **NEVER commit secrets to Git** — `/var/lib/ufi-manager/ufi.db`, API keys, cookies, subscription URLs, GitHub tokens, SMTP credentials, and WiFi passwords belong strictly in device-local SQLite or gitignored `build/keys/`.
 5. **Modem Port Recovery**: If `/dev/wwan0qmi0` disconnects under unusual base-station signaling, execute `/usr/local/sbin/ufi-modem-recover.sh` (or `POST /api/cellular/reset {"hard":true}`) to hot-reload `4080000.remoteproc` without rebooting.
+
+---
+
+## 5. Frontend Changes, Demo Screenshots & Bilingual Release Checklist
+
+1. **Neutral Wording & Language Scope**:
+   - Keep the on-device Web UI (`ufi-manager/static/*`) **Chinese-only** to save 4 GB eMMC space, and write neutral engineering copy without personal carrier, location, or private relay references.
+   - Keep public Markdown docs **synchronized in both English and Chinese** (`README.md` + `docs/en/*.md` alongside root Chinese docs); English docs reuse the same Chinese UI gallery screenshots.
+2. **Keep `scripts/gen_docs_screenshots.py` in Sync**:
+   - Runs strictly on the local PC with synthetic Mock APIs (zero stick load, zero PII) and applies layered phrase + generic regex sanitization (`sanitize_demo_text()`) to `index.html` and `app.js`.
+   - **New `/api/...` endpoint**: Add realistic synthetic mock data to `build_demo_payloads()` so screenshots render populated UI cards.
+   - **New top-level sidebar tab**: Add it to both Desktop and Mobile shot lists in `gen_docs_screenshots.py` and the gallery tables in `README.md` & `README_zh.md`.
+3. **Test & Release on `main` Only**:
+   - Deploy and verify on-device via `python scripts/deploy_ufi_manager.py`.
+   - Release with a **bilingual summary**: `python scripts/release.py --bump patch|minor --notes "<EN summary> / <中文摘要>" --push` (add `--skip-screenshots` only for non-UI changes).

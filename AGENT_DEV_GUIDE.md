@@ -117,7 +117,7 @@
 - **热点/蜂窝模式静音守卫**：所有非紧急定时脚本开头应检测默认路由是否为 `wwan*`/`rmnet*` 或 `hostapd` 运行中，若是则静默退出避免消耗 SIM 流量（参考 `sub_cleaner.py:_is_on_cellular_or_hotspot()`）。
 - **AdGuard Home DNS 中心 (`dns_ctl.py` / `adguardhome.service`)**：原生 ARM64 `v1.0.2` 位于 `/opt/AdGuardHome/AdGuardHome`，配置 `/etc/ufi-manager/AdGuardHome.yaml`，纯内存查询日志 (`file_enabled: false`)，启用时自动在 `dnsmasq` 写 `port=0` 避免 53 端口冲突，规则刷新遇墙自动调用 `subclean.temp_proxy_context()` 代理镜像兜底。
 - **多机场代理订阅清洗中心 (`sub_cleaner.py`)**：原生 ARM64 `Mihomo v1.19.35` 位于 `/usr/local/bin/mihomo`，**严禁 24 小时常驻**，仅在清洗期间于 `/tmp/subclean-mihomo` 按需拉起多槽位监听（`17900+`），洗完并通过活节点推送至 GitHub Secret Gist 后立即 `terminate()` 归还全部内存；出口 IP 纯净度缓存于 SQLite `ip_purity_cache` 表（默认 36h TTL），成品保存在 `/var/lib/ufi-manager/subclean/clean.yaml` 并同时通过 `GET /sub/clean.yaml` 与 GitHub Gist Raw 提供订阅。
-- **每日自动签到中心 (`checkin_ctl.py`)**：内置百度贴吧（参考 `TiebaLite` 官方 `msign` 一键签 + 逐吧 `c/c/forum/sign` 补签）与 Bilibili 每日 65 经验（2026 WBI + `buvid3`），每日各执行一次（默认 `07:30` / `07:35`），共享 `/tmp/ufi-heavy.lock` 与热点静音守卫，Cookie 仅存 SQLite `settings` 表并在导出时自动脱敏。
+- **每日自动签到中心 (`checkin_ctl.py`)**：内置百度贴吧（参考 `TiebaLite` 官方 `msign` 一键签 + 逐吧 `c/c/forum/sign` 补签）与 **Bilibili 多账号每日 65 经验**（主账号 + `bili_extra_accounts` 任意数量附加小号，2026 WBI + `buvid3`），每日各执行一次（默认 `07:30` / `07:35`），共享 `/tmp/ufi-heavy.lock` 与热点静音守卫，Cookie 仅存 SQLite `settings` 表并在导出时自动脱敏。
 - **内置轻量级 AI Agent (`agent_ctl.py` / `/usr/local/bin/ufi-agent`)**：纯 Python 实现的 Codex 风格本地运维 Agent，支持多服务商热换 API Key、仅大陆直连保护（`direct_only`，防止仅限大陆 IP 访问的中转站误走海外代理）、模型与推理深度选择（`off/low/medium/high`）、5 个安全工具（`run_shell` / `read_file` / `edit_file` / `write_file` / `list_dir`）、`/compact` 压缩与 `/opt/ufi-automations` 自动 Git 快照回滚。HTTP 接口位于 `/api/agent/{status,prefs,providers,chat,compact,reset,rollback}`；SSH 下可直接运行 `ufi-agent "给 QQQM 加一个跌破 260 美元的提醒"` 或交互式 REPL。
 - **每日行情纯矢量曲线与价格/除息提醒 (`market_ctl.py`)**：配置存于 `/opt/ufi-automations/config/market_watch.json`（支持 `watchlist`、`alerts` (`below/above/pct_drop/pct_rise`)、`dividend_watch`（如 `SGOV` 月度除息日）），主用新浪美股 + Binance Vision 国内直连（Yahoo + 瞬时 Mihomo 代理兜底），保留 90 天日线数据（零磁盘 PNG、零 Pillow 内存开销），前端纯代码交互式矢量 SVG 渲染、邮件纯 HTML/CSS 走势图推送，默认每日 `08:10` 推邮件、每 30 分钟静默轮询报警。
 - **三色 RGB LED 硬件状态机 (`system_ctl.py` / `app.py`)**：`UFI103S_V02` 真实物理 LED 引脚为 **Red=`GPIO 22` (`gpio534`)、Green=`GPIO 21` (`gpio533`)、Blue=`GPIO 20` (`gpio532`)**（当前 `uz801` 内核 DTB 把 `/sys/class/leds/*` 错绑到了未接线的 GPIO 6/7/8）。`system_ctl.py` 直接驱动 `gpio534/533/532`（若更换 `ufi001c` DTB 则自动回落 `/sys/class/leds`，严禁碰 `mmc0::`），支持 7 色混光、双搏心跳/快慢闪/WiFi 闪烁、夜间熄灯及 `POST /api/system/led/test` 试灯。
@@ -132,3 +132,18 @@
 3. **严禁在 `wcn36xx` 运行时执行 `iw dev wlan0 set type __ap`**：切换 AP/STA 必须走 `/usr/local/sbin/ufi-net-apply.sh` 或 Web API。
 4. **严禁将 `/var/lib/ufi-manager/ufi.db`、AI API Key、B 站/贴吧 Cookie、机场订阅链接、GitHub PAT Token、Secret Gist ID、用户邮箱授权码或 WiFi 密码提交进 Git 仓库**（此类敏感数据仅允许保存在棒子本地数据库）。
 5. **基带端口掉线处理**：若遇到极端基站信令导致 `/dev/wwan0qmi0` 消失，直接执行 `/usr/local/sbin/ufi-modem-recover.sh`（或调用 `POST /api/cellular/reset {"hard":true}`），可在不重启系统的情况下热重载 `4080000.remoteproc` 恢复基带（后台看门狗亦会在 20 秒内自动执行）。
+
+---
+
+## 5. 前端改动、脱敏示例截图与双语发版同步规范（接手 Agent 必读）
+
+1. **中性措辞与语言策略**：
+   - 设备端 Web 界面 (`ufi-manager/static/*`) **仅维护中文版**（避免多语言包浪费 4 GB eMMC），但所有新增 UI 文本和公开文档一律保持**中性工程措辞**（不得写入个人运营商名称、地点或私有中转域名）。
+   - 公开文档始终维护**中英双语**（中文根文档 + `README.md` / `docs/en/*.md`），英文文档直接复用同一套中文示例截图。
+2. **修改前端或新增接口时同步 `scripts/gen_docs_screenshots.py`**：
+   - 截图脚本在电脑本地通过 Mock Server 渲染，**零设备负载、零真实隐私**，并内置短语 + 通用关键词正则双层脱敏（`sanitize_demo_text()`）自动过滤 `index.html` 与 `app.js`。
+   - **新增 `/api/...` 接口**：在 `build_demo_payloads()` 中补充 100% 虚构示例返回，确保 README 截图呈现饱满数据而非空状态。
+   - **新增一级侧边栏页面**：同步更新 `gen_docs_screenshots.py` 的横屏/竖屏截图列表以及 `README.md` / `README_zh.md` 画廊表格。
+3. **测试与一键发版（仅限 `main` 分支）**：
+   - 先执行 `python scripts/deploy_ufi_manager.py` 部署到 410 设备真机验证；
+   - 再以**中英双语摘要**运行 `python scripts/release.py --bump patch|minor --notes "<EN summary> / <中文摘要>" --push`（自动重截脱敏图 → 双轮防泄密审计 → 同步更新中英文 `CHANGELOG.md` → 推送 `main` 与标签触发 GitHub Actions 发布 Release；未动界面时可追加 `--skip-screenshots`）。
