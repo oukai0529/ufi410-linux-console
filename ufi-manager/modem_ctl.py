@@ -675,26 +675,9 @@ class ModemController:
             if not text and content.get("data"):
                 text = f"[二进制短信] {content.get('data')}"
 
-            db_id, is_dup = self.db.add_sms(
-                direction="in",
-                peer=peer,
-                body=text,
-                modem_sms_id=sid,
-                sim_iccid=sim_iccid,
-                operator=operator,
-                status="received",
-                sms_timestamp=ts,
-            )
-            if not is_dup:
+            # A failed commit leaves the modem copy available for the next poll.
+            if self.forwarder.receive_sms(peer, text, sid, sim_iccid, operator, ts):
                 new_count += 1
-                self.forwarder.enqueue_event(
-                    "sms_in",
-                    peer,
-                    text,
-                    sim_iccid=sim_iccid,
-                    operator=operator,
-                    event_ref_id=db_id,
-                )
             if auto_del:
                 await run_cmd(["mmcli", "-m", mid, f"--messaging-delete-sms={sid}"], timeout=8)
         return new_count

@@ -282,6 +282,20 @@ class ForwardEngine:
         self._wake = asyncio.Event()
         self._running = False
 
+    def receive_sms(self, peer, text, sid, sim_iccid, operator, timestamp) -> bool:
+        """Commit the inbox row and all matching deliveries together before SIM deletion."""
+        with self.db.conn() as c:
+            sms_id, duplicate = self.db.add_sms(
+                "in", peer, text, modem_sms_id=sid, sim_iccid=sim_iccid,
+                operator=operator, sms_timestamp=timestamp, connection=c,
+            )
+            if duplicate:
+                return False
+            ctx, ids = self._queue_event(c, "sms_in", peer, text, sim_iccid, operator, sms_id)
+        self.db.track_uncalibrated("sms_messages", sms_id)
+        self._event_committed(ctx, ids)
+        return True
+
     def enqueue_event(
         self,
         event_type: str,
@@ -292,6 +306,12 @@ class ForwardEngine:
         event_ref_id: int = 0,
         extra: dict | None = None,
     ) -> int:
+        with self.db.conn() as c:
+            ctx, ids = self._queue_event(c, event_type, sender, content, sim_iccid, operator, event_ref_id, extra)
+        self._event_committed(ctx, ids)
+        return len(ids)
+
+    def _queue_event(self, c, event_type, sender, content, sim_iccid, operator, event_ref_id, extra=None):
         now = time.time()
         device = self.db.get_setting("device_name", "UFI103S-410")
         t_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -308,6 +328,65 @@ class ForwardEngine:
         if extra:
             ctx.update(extra)
 
+        q_ids = []
+        channels = {
+            r["id"]: dict(r)
+            for r in c.execute("SELECT * FROM forward_channels WHERE enabled=1").fetchall()
+        }
+        if not channels:
+            return ctx, q_ids
+        rules = [
+            dict(r)
+            for r in c.execute(
+                "SELECT * FROM forward_rules WHERE enabled=1 ORDER BY priority ASC, id ASC"
+            ).fetchall()
+        ]
+        dispatched_channels = set()
+        for rule in rules:
+            try:
+                etypes = json.loads(rule["event_types"])
+            except Exception:
+                etypes = []
+            if etypes and event_type not in etypes:
+                continue
+            if rule["sender_filter"] and not _match_pattern(rule["sender_filter"], sender):
+                continue
+            if rule["include_keywords"] and not _match_pattern(rule["include_keywords"], content):
+                continue
+            if rule["exclude_keywords"] and _match_pattern(rule["exclude_keywords"], content):
+                continue
+
+            try:
+                target_ids = json.loads(rule["channel_ids"])
+            except Exception:
+                target_ids = []
+            ch_ids = target_ids if target_ids else list(channels.keys())
+            title = render_template(rule["title_template"], ctx)
+            body = render_template(rule["body_template"], ctx)
+
+            for cid in ch_ids:
+                if cid not in channels or cid in dispatched_channels:
+                    continue
+                dispatched_channels.add(cid)
+                cur = c.execute(
+                    """INSERT INTO forward_queue
+                    (event_type, event_ref_id, channel_id, title, body, payload_json, status, attempts, max_attempts, next_retry_at, created_at)
+                    VALUES(?,?,?,?,?,?,'pending',0,12,?,?)""",
+                    (
+                        event_type,
+                        event_ref_id,
+                        cid,
+                        title,
+                        body,
+                        json.dumps(ctx, ensure_ascii=False),
+                        now,
+                        now,
+                    ),
+                )
+                q_ids.append(cur.lastrowid)
+        return ctx, q_ids
+
+    def _event_committed(self, ctx, q_ids):
         # Fire local /opt/ufi-automations/hooks/on_event.d/* scripts non-blockingly
         try:
             loop = asyncio.get_running_loop()
@@ -315,70 +394,10 @@ class ForwardEngine:
         except RuntimeError:
             pass
 
-        q_ids = []
-        with self.db.conn() as c:
-            channels = {
-                r["id"]: dict(r)
-                for r in c.execute("SELECT * FROM forward_channels WHERE enabled=1").fetchall()
-            }
-            if not channels:
-                return 0
-            rules = [
-                dict(r)
-                for r in c.execute(
-                    "SELECT * FROM forward_rules WHERE enabled=1 ORDER BY priority ASC, id ASC"
-                ).fetchall()
-            ]
-            dispatched_channels = set()
-            enqueued = 0
-            for rule in rules:
-                try:
-                    etypes = json.loads(rule["event_types"])
-                except Exception:
-                    etypes = []
-                if etypes and event_type not in etypes:
-                    continue
-                if rule["sender_filter"] and not _match_pattern(rule["sender_filter"], sender):
-                    continue
-                if rule["include_keywords"] and not _match_pattern(rule["include_keywords"], content):
-                    continue
-                if rule["exclude_keywords"] and _match_pattern(rule["exclude_keywords"], content):
-                    continue
-
-                try:
-                    target_ids = json.loads(rule["channel_ids"])
-                except Exception:
-                    target_ids = []
-                ch_ids = target_ids if target_ids else list(channels.keys())
-                title = render_template(rule["title_template"], ctx)
-                body = render_template(rule["body_template"], ctx)
-
-                for cid in ch_ids:
-                    if cid not in channels or cid in dispatched_channels:
-                        continue
-                    dispatched_channels.add(cid)
-                    cur = c.execute(
-                        """INSERT INTO forward_queue
-                        (event_type, event_ref_id, channel_id, title, body, payload_json, status, attempts, max_attempts, next_retry_at, created_at)
-                        VALUES(?,?,?,?,?,?,'pending',0,12,?,?)""",
-                        (
-                            event_type,
-                            event_ref_id,
-                            cid,
-                            title,
-                            body,
-                            json.dumps(ctx, ensure_ascii=False),
-                            now,
-                            now,
-                        ),
-                    )
-                    q_ids.append(cur.lastrowid)
-                    enqueued += 1
         for qid in q_ids:
             self.db.track_uncalibrated("forward_queue", qid)
-        if enqueued:
+        if q_ids:
             self._wake.set()
-        return enqueued
 
     def enqueue_direct(
         self,

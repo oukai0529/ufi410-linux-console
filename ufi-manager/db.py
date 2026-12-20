@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 DEFAULT_DB_PATH = os.environ.get("UFI_DB_PATH", "/var/lib/ufi-manager/ufi.db")
 VALID_EPOCH_MIN = 1735689600.0  # 2025-01-01T00:00:00Z (detects pre-NTP 1970 RTC clock)
@@ -144,12 +144,13 @@ class Database:
                 self._uncalibrated.append((table, int(row_id), time.monotonic()))
 
     @contextmanager
-    def conn(self):
+    def conn(self, *, durable: bool = True):
         with self._lock:
             c = sqlite3.connect(self.db_path, timeout=30.0, check_same_thread=False)
             c.row_factory = sqlite3.Row
             c.execute("PRAGMA journal_mode=WAL;")
-            c.execute("PRAGMA synchronous=NORMAL;")
+            # WAL needs FULL to sync a commit before we acknowledge it to the modem.
+            c.execute("PRAGMA synchronous=FULL;" if durable else "PRAGMA synchronous=NORMAL;")
             c.execute("PRAGMA foreign_keys=ON;")
             try:
                 yield c
@@ -525,13 +526,15 @@ class Database:
         operator: str = "",
         status: str = "received",
         sms_timestamp: str = "",
+        *,
+        connection: sqlite3.Connection | None = None,
     ) -> tuple[int, bool]:
-        """Returns (sms_id, is_duplicate)."""
+        """Return (id, duplicate). An incoming message can share the queue transaction."""
         now = time.time()
         fp = hashlib.sha256(f"{direction}|{peer}|{body}".encode("utf-8")).hexdigest()[:24]
         dedup_sec = int(self.get_setting("sms_dedup_seconds", 30) or 30)
         max_keep = max(50, int(self.get_setting("sms_max_keep", 500) or 500))
-        with self.conn() as c:
+        with (self.conn() if connection is None else nullcontext(connection)) as c:
             if direction == "in" and dedup_sec > 0:
                 dup = c.execute(
                     "SELECT id FROM sms_messages WHERE fingerprint=? AND created_at > ?",
@@ -550,7 +553,8 @@ class Database:
                 "DELETE FROM sms_messages WHERE id NOT IN (SELECT id FROM sms_messages ORDER BY id DESC LIMIT ?)",
                 (max_keep,),
             )
-        self.track_uncalibrated("sms_messages", rid)
+        if connection is None:
+            self.track_uncalibrated("sms_messages", rid)
         return rid, False
 
     def add_call_log(
@@ -582,7 +586,8 @@ class Database:
     def add_traffic_delta(self, day: str, sim_iccid: str, iface: str, rx_delta: int, tx_delta: int):
         if rx_delta <= 0 and tx_delta <= 0:
             return
-        with self.conn() as c:
+        # Five-second traffic samples can tolerate losing the latest delta.
+        with self.conn(durable=False) as c:
             c.execute(
                 """INSERT INTO traffic_daily(day, sim_iccid, iface, rx_bytes, tx_bytes, updated_at)
                 VALUES(?,?,?,?,?,?)

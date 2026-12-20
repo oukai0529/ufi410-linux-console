@@ -88,8 +88,8 @@ Insert any GSMA SGP.22 compliant removable eUICC card (e.g., ECP, 5ber, 9eSIM, E
 
 - **Smart STA + 16s AP Fallback (Recommended)**:
   1. Connect to `UFI-410-Manager` (or USB `192.168.69.1`), scan 2.4GHz networks under **WiFi & Hotspot**, and save your upstream router credentials.
-  2. Once connected, the dongle switches off its AP, joins the LAN, and announces **`http://ufi.local`** via mDNS — all forwarding, DNS, proxy cleaning, check-ins, and AI jobs run over broadband WiFi with **0 bytes of cellular traffic**.
-  3. If the saved router is unavailable on boot, the dongle falls back to `UFI-410-Manager` after 16 seconds automatically.
+  2. The single radio stops broadcasting its AP once connected. Join the same router and open **`http://ufi.local`**. If name resolution fails, use the dongle's IPv4 address from the router's client list. Disable mobile data to prevent cellular traffic.
+  3. When saved WiFi is unavailable, the network script polls for about 16 seconds before attempting AP fallback. Total time from power-on also includes system and modem startup.
 - **Pure 4G Hotspot Mode**: Switch to AP mode and enable cellular data on the Dashboard when using the dongle as a portable 4G WiFi hotspot.
 
 ---
@@ -159,7 +159,7 @@ Insert any GSMA SGP.22 compliant removable eUICC card (e.g., ECP, 5ber, 9eSIM, E
 | Transient | Cyan 3-pulse flash (`1.2s`) | Incoming SMS notification (muted during quiet hours) |
 
 ### Physical Reset Button
-- **Hold 2 seconds while running**: Forces `UFI-410-Manager` AP recovery if upstream WiFi is misconfigured.
+- **Hold for 2–3 seconds and release after the manager starts** to save AP mode. Connect to the hotspot and open `http://192.168.68.1`. Select Smart mode again to resume automatic upstream connections. **Holding for 8 seconds resets both the web and AP passwords.**
 - **Hold while plugging into PC USB for 3 seconds**: Enters Qualcomm **9008 EDL** or **Fastboot** mode.
 
 ---
@@ -167,7 +167,9 @@ Insert any GSMA SGP.22 compliant removable eUICC card (e.g., ECP, 5ber, 9eSIM, E
 ## 15. Power Supply, Flash Longevity & FAQ
 
 - **Power Supply**: Peak draw is ~5V 0.6–0.8A; use a quality regulated **5V 1A or 5V 2A USB-A adapter** to protect the SIM slot and SoC from ripple/surges.
-- **Flash Protection**: Root filesystem runs `noatime,commit=60`, RAM-only `journald` (12 MB), `/tmp` on `tmpfs`, and hourly SQLite pruning.
+- **LEDs and power**. In Smart mode, green indicates an upstream WiFi default route. Writes may still be in progress. The LED may appear pale blue until the manager takes control. If the console is still unavailable after two minutes, check USB, LAN and startup jobs using the [troubleshooting guide](FLASH_AND_RECOVERY.md).
+- **Changing power sources**. Wait for saves, updates and flashing to finish. Run `sync` in the web terminal or over SSH, wait for it to return, then disconnect promptly. For an orderly shutdown, run `systemctl poweroff` over SSH and allow time for shutdown before unplugging. This device has no battery. New writes after a sync can still be lost.
+- **Power-loss safeguards**. The ext4 journal helps recover the filesystem. `noatime,commit=60` and volatile logs reduce writes. SQLite uses WAL with `synchronous=FULL` for settings, SMS and the delivery queue. Each incoming message and its matched deliveries commit together before optional modem deletion. Frequent traffic samples retain `NORMAL` and may lose recent increments. Power loss after an external delivery but before local acknowledgment can cause duplicate notifications on retry.
 - **Host VPN/TUN Blocking `192.168.69.1`**: Bypass `192.168.69.0/24`, `192.168.68.0/24`, and `ufi.local` in your host proxy client, or pass `--noproxy '*'` with `curl`.
 - **Reset Forgotten Web Password** (via USB SSH or `ufi_adb.py shell`):
   ```bash
