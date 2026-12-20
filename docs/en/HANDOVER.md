@@ -50,7 +50,8 @@
 ### 2026-12-21 boot investigation
 
 - During the prolonged pale blue LED state, Debian and USB networking were up. ext4 replayed its journal and reported zero errors. Read-only SQLite integrity and foreign key checks passed. No firmware or disk image was restored.
-- Network setup waited synchronously for AdGuard Home, which was ordered after network setup. The console started at 352 s after manual intervention. Next steps are to remove the dependency loop and test a full reboot.
+- Network setup waited synchronously for AdGuard Home, which was ordered after network setup. The console started at 352 s after manual intervention. `ufi-net-apply.sh` now restarts dnsmasq before queuing AdGuard Home and Avahi via `systemctl --no-block start`. Keep `After=ufi-net-init.service` for AdGuard Home and `port=0` for DHCP-only dnsmasq when filtering is enabled.
+- `nmcli --wait 0` lets the script poll for an upstream connection. Failed AP startup still configures USB DHCP. Both `ufi-net-init` and `ufi-modem-ready` now have individual 60 s timeouts. Networking failures remain visible while `Wants=` allows the console to start. Updated files were backed up and installed on the device. Seven simulated cases passed via `python -m unittest discover -s tests -v`. Next steps are a reboot test and power-loss safeguards.
 - The external SIM also reported intermittent `no-atr-received` and `possibly-removed` errors. Registration recovered after cycling slot power. `ufi-sim-mux.sh` now selects the initial GPIO level directly and skips pins already in position. Writing `out` could pulse GPIO 514 low. Slot 1 stayed `present/ready` across two repeated applications on hardware. An unused second slot may report a separate error.
 
 - **M0–M7**: Win11 HVCI driver repair, EFS/aboot extraction, 9008 Debian 12 flashing, RNDIS/SSH/lpac/Avahi provisioning, core `UFI-Manager`, eUICC switching, roaming hard-lock, two-way SMS, and multi-SMTP forwarding.

@@ -6,7 +6,8 @@ Before=ufi-manager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-KillMode=none
+TimeoutStartSec=60s
+TimeoutStopSec=5s
 ExecStart=/usr/local/sbin/ufi-boot-init.sh
 
 [Install]

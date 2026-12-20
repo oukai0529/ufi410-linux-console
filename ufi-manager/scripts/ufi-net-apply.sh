@@ -3,10 +3,11 @@
 # Hardware note: mainline wcn36xx does not support simultaneous AP+STA ("interface combinations are not supported").
 # Modes:
 #   ap_sta (Smart STA + Auto-AP Fallback): connects wlan0 to saved upstream WiFi (for zero-roam SMS forwarding);
-#          if no saved WiFi connects within 18s, AUTOMATICALLY falls back to local AP hotspot (192.168.68.1) so user is never locked out!
+#          if no saved WiFi connects during the 16s poll, fall back to a local AP (192.168.68.1).
 #   ap_4g  (Hotspot Mode): wlan0 always runs AP hotspot (192.168.68.1) sharing 4G cellular NAT (if mobile data enabled).
 # USB RNDIS (usb0) ALWAYS maintains fixed IP 192.168.69.1/24 (no default gateway pushed to PC).
 set -euo pipefail
+export LC_ALL=C
 
 MODE="${1:-ap_sta}"
 AP_SSID="${2:-UFI-410-Manager}"
@@ -133,11 +134,14 @@ EOF
             echo "address=/ufi.local/${USB_IP}" >>/etc/dnsmasq.d/ufi-manager.conf
         fi
     fi
-    systemctl restart dnsmasq 2>/dev/null || true
+    # Release port 53 before AdGuard Home takes over. DHCP failure must be visible.
+    systemctl restart dnsmasq || echo "WARN: dnsmasq restart failed" >&2
     if [ "$AGH_ACTIVE" = "1" ]; then
-        systemctl is-active adguardhome >/dev/null 2>&1 || systemctl start adguardhome 2>/dev/null || true
+        # adguardhome.service is ordered After=ufi-net-init.service. Waiting for
+        # its start job here would block both jobs and the web console forever.
+        systemctl --no-block start adguardhome || echo "WARN: AdGuard Home start request failed" >&2
     fi
-    systemctl is-active avahi-daemon >/dev/null 2>&1 || systemctl start avahi-daemon 2>/dev/null || true
+    systemctl --no-block start avahi-daemon || echo "WARN: Avahi start request failed" >&2
 }
 
 start_ap() {
@@ -178,7 +182,11 @@ wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
 EOF
     fi
-    nohup hostapd -B -P /run/ufi-manager/hostapd.pid /etc/ufi-manager/hostapd.conf </dev/null >/run/ufi-manager/hostapd.log 2>&1
+    if ! nohup hostapd -B -P /run/ufi-manager/hostapd.pid /etc/ufi-manager/hostapd.conf </dev/null >/run/ufi-manager/hostapd.log 2>&1; then
+        echo "ERROR: hostapd startup failed, keeping USB management available" >&2
+        write_dnsmasq 0
+        return 1
+    fi
     sleep 1
     write_dnsmasq 1
     sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
@@ -214,18 +222,19 @@ if [ "$MODE" = "ap_sta" ]; then
     # Check if any saved upstream WiFi connection exists in NetworkManager
     SAVED_CNT=$(nmcli -t -f TYPE connection show 2>/dev/null | grep -c "^802-11-wireless$" || true)
     if [ "$SAVED_CNT" -gt 0 ]; then
-        ST_PRE=$(nmcli -t -f DEVICE,STATE dev 2>/dev/null | awk -F: '$1=="wlan0"{print $2}')
+        ST_PRE=$(nmcli -t -f DEVICE,STATE dev 2>/dev/null | awk -F: '$1=="wlan0"{print $2}' || true)
         if [ "$ST_PRE" != "connected" ]; then
             ip addr flush dev wlan0 2>/dev/null || true
             ip link set wlan0 up 2>/dev/null || true
             nmcli dev set wlan0 managed yes 2>/dev/null || true
             sleep 2
-            nmcli dev connect wlan0 >/dev/null 2>&1 || true
+            # The loop below owns the retry window. nmcli otherwise waits up to 90s.
+            nmcli --wait 0 dev connect wlan0 >/dev/null 2>&1 || true
         fi
 
         CONNECTED=0
         for _ in $(seq 1 16); do
-            ST=$(nmcli -t -f DEVICE,STATE dev 2>/dev/null | awk -F: '$1=="wlan0"{print $2}')
+            ST=$(nmcli -t -f DEVICE,STATE dev 2>/dev/null | awk -F: '$1=="wlan0"{print $2}' || true)
             if [ "$ST" = "connected" ]; then
                 CONNECTED=1
                 break

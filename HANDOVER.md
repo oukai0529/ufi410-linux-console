@@ -70,7 +70,8 @@
 ### 2026-12-21 启动故障排查
 
 - 通电后长时间蓝白灯时，Debian 和 USB 网卡可用。ext4 已回放日志，错误计数为 0，SQLite 只读完整性和外键检查通过。没有重刷或还原原机镜像。
-- 已确认网络初始化同步等待排在它之后的 AdGuard Home，管理台也被阻塞。临时解除等待后，开机第 352 秒才进入管理台。下一步修复启动依赖并验证整机重启。
+- 网络初始化曾同步等待排在它之后的 AdGuard Home，管理台也被阻塞。临时解除等待后，开机第 352 秒才进入管理台。`ufi-net-apply.sh` 现先刷新 dnsmasq，再以 `systemctl --no-block start` 提交 AdGuard Home 与 Avahi 启动请求。保留 AdGuard Home 的 `After=ufi-net-init.service`，启用时由 dnsmasq 设置 `port=0` 仅负责 DHCP。
+- `nmcli --wait 0` 交由脚本轮询上级连接，热点进程启动失败时仍配置 USB DHCP。`ufi-net-init` 与 `ufi-modem-ready` 各限时 60 秒，网络脚本保留失败状态，管理台通过 `Wants=` 继续启动。已备份并替换真机对应文件，`python -m unittest discover -s tests -v` 通过 7 项模拟回归。下一步验证整机重启及断电保护。
 - 另见外置卡槽偶发 `no-atr-received` 和 `possibly-removed`。卡槽重新供电后恢复驻网。`ufi-sim-mux.sh` 现按目标电平初始化 GPIO，重复执行时跳过已就位的引脚，避免写 `out` 将 GPIO 514 短暂拉低。真机重复执行两次，Slot 1 仍为 `present/ready`。第二个槽未接卡时可单独报错，不能据此复位第一个槽。
 
 - [x] **M0–M4**：资料研读、Win11 HVCI 兼容驱动修复、提取原机 EFS + MPSS `aboot`、9008 Firehose 直刷 Debian 12 + SHA-256 校验通过。

@@ -6,6 +6,8 @@ Before=ModemManager.service ufi-net-init.service ufi-manager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+TimeoutStartSec=60s
+TimeoutStopSec=5s
 ExecStart=/usr/local/sbin/ufi-modem-ready.sh
 
 [Install]

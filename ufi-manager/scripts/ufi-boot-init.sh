@@ -88,5 +88,5 @@ if [ "${ROAM_GUARD:-1}" = "1" ]; then
     nmcli connection modify ufi-cellular gsm.home-only yes 2>/dev/null || true
 fi
 
-/usr/local/sbin/ufi-net-apply.sh "$MODE" "$SSID" "$PASS" "$CHAN" "$HID" "$AP_IP" "$USB_IP" || true
-exit 0
+# Report failure to systemd. The console uses Wants= so it can still start on USB.
+/usr/local/sbin/ufi-net-apply.sh "$MODE" "$SSID" "$PASS" "$CHAN" "$HID" "$AP_IP" "$USB_IP"

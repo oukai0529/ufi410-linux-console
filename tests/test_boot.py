@@ -1,0 +1,128 @@
+"""Exercise the actual Bash scripts against temporary files and fake device commands."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1] / "ufi-manager"
+GIT_BASH = Path("C:/Program Files/Git/bin/bash.exe")
+BASH = str(GIT_BASH) if os.name == "nt" and GIT_BASH.exists() else shutil.which("bash")
+
+STUBS = r"""
+ip() {
+    if [[ $* == 'link show wlan0' && $scenario == usb ]]; then return 1; fi
+    if [[ $* == '-4 -o addr show wlan0' ]]; then echo '3: wlan0 inet 192.0.2.2/24'; fi
+    return 0
+}
+nmcli() {
+    echo "nmcli $*" >> calls
+    case "$*" in
+        *'TYPE connection show') echo 802-11-wireless ;;
+        *'DEVICE,STATE dev')
+            case "$scenario" in
+                sta) echo wlan0:connected ;;
+                error) return 1 ;;
+                *) echo wlan0:disconnected ;;
+            esac ;;
+    esac
+}
+systemctl() { echo "systemctl $*" >> calls; }
+nohup() { [[ $scenario != ap_error ]]; }
+pgrep() { return 1; }
+pkill() { return 1; }
+sleep() { :; }
+sysctl() { :; }
+iw() { :; }
+iptables() { :; }
+modprobe() { :; }
+"""
+
+
+@unittest.skipUnless(BASH, "requires Bash (Git Bash on Windows)")
+class BootTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        (self.work / "etc/ufi-manager").mkdir(parents=True)
+
+    def run_script(self, name, scenario="sta", mode="ap_sta", success=True):
+        code = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        for directory in ("etc", "run", "opt", "sys", "proc", "tmp"):
+            code = code.replace(f"/{directory}/", f"./{directory}/")
+        proc = subprocess.run(
+            [BASH, "--noprofile", "--norc", "-s", "--", mode],
+            input=f"scenario={scenario}\n" + STUBS + code, encoding="utf-8",
+            cwd=self.work, capture_output=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode == 0, success, proc.stderr)
+        return proc.stdout
+
+    def network(self, scenario, agh, mode="ap_sta"):
+        if agh:
+            (self.work / "etc/ufi-manager/adguard-active").touch()
+        if agh is True:
+            binary = self.work / "opt/AdGuardHome/AdGuardHome"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("#!/bin/sh\n", encoding="utf-8")
+            binary.chmod(0o755)
+        output = self.run_script("ufi-net-apply.sh", scenario, mode, scenario != "ap_error")
+        conf = (self.work / "etc/dnsmasq.d/ufi-manager.conf").read_text()
+        calls = (self.work / "calls").read_text().splitlines()
+        self.assertIn("interface=usb0", conf)
+        self.assertIn("systemctl restart dnsmasq", calls)
+        self.assertIn("systemctl --no-block start avahi-daemon", calls)
+        self.assertEqual("port=0" in conf, agh is True)
+        self.assertEqual([s for s in calls if "adguardhome" in s],
+                         ["systemctl --no-block start adguardhome"] if agh is True else [])
+        return output, conf, calls
+
+    def test_sta_with_adguard(self):
+        output, conf, _ = self.network("sta", True)
+        self.assertIn("mode=sta_connected", output)
+        self.assertNotIn("interface=wlan0", conf)
+
+    def test_missing_upstream_falls_back_to_ap(self):
+        output, conf, calls = self.network("offline", True)
+        self.assertIn("mode=ap_fallback", output)
+        self.assertIn("interface=wlan0", conf)
+        self.assertIn("nmcli --wait 0 dev connect wlan0", calls)
+
+    def test_nmcli_error_without_adguard(self):
+        output, conf, _ = self.network("error", False)
+        self.assertIn("mode=ap_fallback", output)
+        self.assertIn("address=/ufi.local/192.168.68.1", conf)
+
+    def test_forced_ap(self):
+        output, conf, _ = self.network("sta", True, "ap_4g")
+        self.assertIn("mode=ap_4g", output)
+        self.assertIn("interface=wlan0", conf)
+
+    def test_missing_wifi_and_missing_adguard_binary(self):
+        output, conf, _ = self.network("usb", "missing")
+        self.assertIn("USB only", output)
+        self.assertIn("address=/ufi.local/192.168.69.1", conf)
+
+    def test_hostapd_failure_keeps_usb(self):
+        _, conf, _ = self.network("ap_error", True, "ap_4g")
+        self.assertNotIn("interface=wlan0", conf)
+
+    def test_mux_keeps_selected_pin_high(self):
+        for number in range(512, 516):
+            pin = self.work / f"sys/class/gpio/gpio{number}"
+            pin.mkdir(parents=True)
+            (pin / "direction").write_text("out")
+            (pin / "value").write_text("1" if number == 514 else "0")
+        self.run_script("ufi-sim-mux.sh")
+        pin = self.work / "sys/class/gpio/gpio514"
+        self.assertEqual((pin / "direction").read_text(), "out")
+        (pin / "direction").write_text("in")
+        self.run_script("ufi-sim-mux.sh")
+        self.assertEqual((pin / "direction").read_text().strip(), "high")
+
+
+if __name__ == "__main__":
+    unittest.main()
