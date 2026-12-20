@@ -122,19 +122,22 @@ def bump_version(cur: str, kind: str) -> str:
 def update_changelog(tag: str, notes: str):
     today = datetime.date.today().isoformat()
     header = f"## [{tag}] - {today}\n"
-    existing = CHANGELOG_FILE.read_text(encoding="utf-8") if CHANGELOG_FILE.is_file() else "# Changelog\n\n"
-    if f"## [{tag}]" in existing:
-        return
     body = notes.strip() or "- Maintenance update and improvements."
     if not body.startswith(("-", "#", "*")):
         body = f"- {body}"
     entry = f"{header}\n{body}\n\n"
-    idx = existing.find("## [")
-    if idx >= 0:
-        updated = existing[:idx] + entry + existing[idx:]
-    else:
-        updated = existing.rstrip() + "\n\n" + entry
-    CHANGELOG_FILE.write_text(updated, encoding="utf-8")
+    for target in (CHANGELOG_FILE, ROOT / "docs" / "en" / "CHANGELOG.md"):
+        if not target.is_file() and target != CHANGELOG_FILE:
+            continue
+        existing = target.read_text(encoding="utf-8") if target.is_file() else "# Changelog\n\n"
+        if f"## [{tag}]" in existing:
+            continue
+        idx = existing.find("## [")
+        if idx >= 0:
+            updated = existing[:idx] + entry + existing[idx:]
+        else:
+            updated = existing.rstrip() + "\n\n" + entry
+        target.write_text(updated, encoding="utf-8")
 
 
 def build_local_tarball(tag: str) -> Path:
@@ -148,6 +151,7 @@ def build_local_tarball(tag: str) -> Path:
         "scripts/usb_ssh.ps1",
         "scripts/fix_win11_usb_drivers.ps1",
         "README.md",
+        "README_zh.md",
         "USER_MANUAL.md",
         "FLASH_AND_RECOVERY.md",
         "AGENT_DEV_GUIDE.md",

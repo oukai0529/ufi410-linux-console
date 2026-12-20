@@ -199,7 +199,7 @@ def build_demo_api_payloads() -> dict:
             {"id": 1, "name": "中国移动 (cmnet)", "apn": "cmnet", "ip_type": "ipv4v6", "auth_type": "none", "mcc_mnc": "46000", "is_active": 1},
             {"id": 2, "name": "中国联通 (3gnet)", "apn": "3gnet", "ip_type": "ipv4v6", "auth_type": "none", "mcc_mnc": "46001", "is_active": 0},
             {"id": 3, "name": "中国电信 (ctlte)", "apn": "ctlte", "ip_type": "ipv4v6", "auth_type": "none", "mcc_mnc": "46011", "is_active": 0},
-            {"id": 4, "name": "英国 giffgaff (漫游慎开)", "apn": "giffgaff.com", "ip_type": "ipv4", "auth_type": "pap", "mcc_mnc": "23410", "is_active": 0},
+            {"id": 4, "name": "国际漫游保号 APN (漫游慎开)", "apn": "internet.roam", "ip_type": "ipv4", "auth_type": "none", "mcc_mnc": "00101", "is_active": 0},
         ],
         "/api/traffic": {
             "month_total_mb": 124.6,
@@ -218,8 +218,8 @@ def build_demo_api_payloads() -> dict:
             {"id": 16, "direction": "out", "peer": "10086", "body": "CXLL", "operator": "CMCC", "status": "sent", "forwarded": 0, "created_at": now - 7230},
         ],
         "/api/calls": [
-            {"id": 3, "caller": "+447700900123", "action": "rejected", "operator": "giffgaff", "note": "自动拒接并推送邮箱", "forwarded": 1, "created_at": now - 86400},
-            {"id": 2, "caller": "+85255001234", "action": "rejected", "operator": "CT-HK", "note": "自动拒接并推送邮箱", "forwarded": 1, "created_at": now - 259200},
+            {"id": 3, "caller": "+12025550199", "action": "rejected", "operator": "RoamSim-A", "note": "自动拒接并推送邮箱", "forwarded": 1, "created_at": now - 86400},
+            {"id": 2, "caller": "+8613800138999", "action": "rejected", "operator": "CMCC", "note": "自动拒接并推送邮箱", "forwarded": 1, "created_at": now - 259200},
         ],
         "/api/euicc": {
             "available": True,
@@ -469,8 +469,21 @@ class DemoHTTPHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path == "/":
-            data = (STATIC_DIR / "index.html").read_bytes()
-            return self._send_bytes(200, data, "text/html; charset=utf-8")
+            html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+            # Neutralize personal carrier/location hints ONLY in memory for public demo screenshots
+            # (never modifies ufi-manager/static/index.html or the live device).
+            for old, new in [
+                ("检测到漫游（如 giffgaff）自动禁止/切断移动数据，零流量偷跑", "检测到国际漫游状态自动禁止/切断移动数据，防止产生漫游流量费用"),
+                ("例如 giffgaff 卡的 ICCID", "输入需永久禁流的漫游保号卡 ICCID"),
+                ("giffgaff 余额 (*100#)", "余额查询 (*100#)"),
+                ("英国 giffgaff 内地漫游发送", "支持漫游保号卡发送"),
+                ("宿舍低存在感", "室内低存在感"),
+                ("宿舍睡觉不晃眼，高温红灯告警仍保留", "夜间防光污染，高温红灯告警仍保留"),
+                ("宿舍/内网直连秒拉", "局域网内直连拉取"),
+                ("防止偷跑流量", "避免产生蜂窝流量"),
+            ]:
+                html = html.replace(old, new)
+            return self._send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8")
         if path.startswith("/static/"):
             fp = STATIC_DIR / path[len("/static/"):]
             if fp.is_file():

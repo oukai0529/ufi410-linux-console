@@ -1,7 +1,9 @@
 # UFI103S-410 AI Agent 自动化扩展与二次开发指南 (`AGENT_DEV_GUIDE.md`)
 
-> **面向读者**：后续接手本项目的 AI Coding Agent（如 **Codex**、**Claude Code**、**Antigravity**、**Cursor** 等）。
-> **设计原则**：用户无需手写代码，直接将需求与本工作区交给任意 AI Agent，Agent 阅读本文档与 [HANDOVER.md](HANDOVER.md) 后，即可通过 **USB 直连** 或 **纯无线 WiFi HTTP 网页终端 API（棒子插在插座上无需拔下）** 完成自动化脚本编写、服务部署与系统运维。
+**简体中文** | [English](docs/en/AGENT_DEV_GUIDE.md)
+
+> **面向读者**：后续接手本项目的 AI Coding Agent（如 **Codex**、**Claude Code**、**Antigravity**、**Cursor** 等）及二次开发者。
+> **设计原则**：通过阅读本文档与 [HANDOVER.md](HANDOVER.md)，AI Agent 可通过 **USB 直连** 或 **局域网/热点 HTTP 远程运维 API（设备常插电源无需拔下）** 完成自动化脚本开发、微服务部署与系统维护。
 
 ---
 
@@ -10,7 +12,7 @@
 | 资源维度 | 总容量 | 系统常驻占用 | **可供自动化扩展的空闲冗余** | 建议开发边界 |
 |---|---|---|---|---|
 | **CPU** | 高通骁龙 410 (`MSM8916`) 4 核 ARM Cortex-A53 `aarch64` (`200~1000 MHz`) | 空闲负载仅 `0.05 ~ 0.15` | **约 85%~95% 算力冗余** | 非常适合运行 Python 3.11 异步脚本、Webhook 中转、定时爬虫/签到、Telegram/飞书交互 Bot、轻量 API 服务 |
-| **内存 (RAM)** | `512 MB` 物理内存（扣除基带保留后 Linux 可用 `372.7 MB` + `256 MB` LZ4 ZRAM） | 系统 + `ModemManager` + `UFI-Manager` 常驻仅 `~112 MB` | **约 `250 MB` 可用内存 + `256 MB` ZRAM** | 单个后台常驻服务建议控制在 **`30~96 MB` RSS** 以内；优先使用 Python 标准库/`aiohttp`/`sqlite3`/Shell/Go 单二进制，**严禁**部署 Node.js 大型依赖、ヘッドレス浏览器 (Chromium) 或 JVM |
+| **内存 (RAM)** | `512 MB` 物理内存（扣除基带保留后 Linux 可用 `372.7 MB` + `256 MB` LZ4 ZRAM） | 系统 + `ModemManager` + `UFI-Manager` 常驻仅 `~112 MB` | **约 `250 MB` 可用内存 + `256 MB` ZRAM** | 单个后台常驻服务建议控制在 **`30~96 MB` RSS** 以内；优先使用 Python 标准库/`aiohttp`/`sqlite3`/Shell/Go 单二进制，**严禁**部署重型 Node.js 依赖、无头浏览器 (Chromium) 或 JVM |
 | **闪存 (eMMC)** | `4 GB` eMMC (`rootfs` 分区 `3.3 GB` ext4) | Debian 12 + 全部固件与工具仅占 `~820 MB` | **约 `2.43 GB` (`2,489 MB`) 剩余空间** | 空间非常充裕；但为保护 eMMC 长期寿命，系统已挂载 `noatime,commit=60` 且 `journald` 设为纯内存 `Storage=volatile`（12MB 上限）。**自动化脚本请将高频临时数据写到 `/tmp` (`tmpfs`)，日志直接输出到 `stdout/stderr` 走内存 journald，避免高频刷写磁盘文件** |
 
 ---
@@ -20,7 +22,7 @@
 ### 方式 A：棒子插在墙上插座 / 充电头（纯无线 HTTP API 远程运维）
 当棒子未插电脑时：
 - 若棒子处于**热点模式**：电脑或 Agent 所在主机连接热点 `UFI-410-Manager`，访问 `http://192.168.68.1`；
-- 若棒子已连入**家里/宿舍上级 WiFi (`STA` 模式)**：在同一局域网下直接访问 `http://ufi.local`（或路由器分配的局域网 IP）；同时棒子的 `22` 端口 SSH 同样在局域网开放（`ssh root@ufi.local`）。
+- 若设备已连入**局域网上级 WiFi (`STA` 模式)**：在同一局域网下直接访问 `http://ufi.local`（或路由器分配的局域网 IP）；同时设备的 `22` 端口 SSH 同样在局域网开放（`ssh root@ufi.local`）。
 
 **免 SSH 纯 HTTP 远程命令行与文件读写 API**（内置于 `UFI-Manager`）：
 
@@ -116,7 +118,7 @@
 - **AdGuard Home DNS 中心 (`dns_ctl.py` / `adguardhome.service`)**：原生 ARM64 `v1.0.2` 位于 `/opt/AdGuardHome/AdGuardHome`，配置 `/etc/ufi-manager/AdGuardHome.yaml`，纯内存查询日志 (`file_enabled: false`)，启用时自动在 `dnsmasq` 写 `port=0` 避免 53 端口冲突，规则刷新遇墙自动调用 `subclean.temp_proxy_context()` 代理镜像兜底。
 - **多机场代理订阅清洗中心 (`sub_cleaner.py`)**：原生 ARM64 `Mihomo v1.19.35` 位于 `/usr/local/bin/mihomo`，**严禁 24 小时常驻**，仅在清洗期间于 `/tmp/subclean-mihomo` 按需拉起多槽位监听（`17900+`），洗完并通过活节点推送至 GitHub Secret Gist 后立即 `terminate()` 归还全部内存；出口 IP 纯净度缓存于 SQLite `ip_purity_cache` 表（默认 36h TTL），成品保存在 `/var/lib/ufi-manager/subclean/clean.yaml` 并同时通过 `GET /sub/clean.yaml` 与 GitHub Gist Raw 提供订阅。
 - **每日自动签到中心 (`checkin_ctl.py`)**：内置百度贴吧（参考 `TiebaLite` 官方 `msign` 一键签 + 逐吧 `c/c/forum/sign` 补签）与 Bilibili 每日 65 经验（2026 WBI + `buvid3`），每日各执行一次（默认 `07:30` / `07:35`），共享 `/tmp/ufi-heavy.lock` 与热点静音守卫，Cookie 仅存 SQLite `settings` 表并在导出时自动脱敏。
-- **内置轻量级 AI Agent (`agent_ctl.py` / `/usr/local/bin/ufi-agent`)**：纯 Python 实现的 Codex 风格本地运维 Agent，支持多服务商热换 API Key、仅大陆直连保护（`direct_only`，防止如 `fastaitoken.com` 误走海外代理）、模型与推理深度选择（`off/low/medium/high`）、5 个安全工具（`run_shell` / `read_file` / `edit_file` / `write_file` / `list_dir`）、`/compact` 压缩与 `/opt/ufi-automations` 自动 Git 快照回滚。HTTP 接口位于 `/api/agent/{status,prefs,providers,chat,compact,reset,rollback}`；SSH 下可直接运行 `ufi-agent "给 QQQM 加一个跌破 260 美元的提醒"` 或交互式 REPL。
+- **内置轻量级 AI Agent (`agent_ctl.py` / `/usr/local/bin/ufi-agent`)**：纯 Python 实现的 Codex 风格本地运维 Agent，支持多服务商热换 API Key、仅大陆直连保护（`direct_only`，防止仅限大陆 IP 访问的中转站误走海外代理）、模型与推理深度选择（`off/low/medium/high`）、5 个安全工具（`run_shell` / `read_file` / `edit_file` / `write_file` / `list_dir`）、`/compact` 压缩与 `/opt/ufi-automations` 自动 Git 快照回滚。HTTP 接口位于 `/api/agent/{status,prefs,providers,chat,compact,reset,rollback}`；SSH 下可直接运行 `ufi-agent "给 QQQM 加一个跌破 260 美元的提醒"` 或交互式 REPL。
 - **每日行情纯矢量曲线与价格/除息提醒 (`market_ctl.py`)**：配置存于 `/opt/ufi-automations/config/market_watch.json`（支持 `watchlist`、`alerts` (`below/above/pct_drop/pct_rise`)、`dividend_watch`（如 `SGOV` 月度除息日）），主用新浪美股 + Binance Vision 国内直连（Yahoo + 瞬时 Mihomo 代理兜底），保留 90 天日线数据（零磁盘 PNG、零 Pillow 内存开销），前端纯代码交互式矢量 SVG 渲染、邮件纯 HTML/CSS 走势图推送，默认每日 `08:10` 推邮件、每 30 分钟静默轮询报警。
 - **三色 RGB LED 硬件状态机 (`system_ctl.py` / `app.py`)**：`UFI103S_V02` 真实物理 LED 引脚为 **Red=`GPIO 22` (`gpio534`)、Green=`GPIO 21` (`gpio533`)、Blue=`GPIO 20` (`gpio532`)**（当前 `uz801` 内核 DTB 把 `/sys/class/leds/*` 错绑到了未接线的 GPIO 6/7/8）。`system_ctl.py` 直接驱动 `gpio534/533/532`（若更换 `ufi001c` DTB 则自动回落 `/sys/class/leds`，严禁碰 `mmc0::`），支持 7 色混光、双搏心跳/快慢闪/WiFi 闪烁、夜间熄灯及 `POST /api/system/led/test` 试灯。
 - **低成本 AI 科技前沿简报 (`news_ctl.py`)**：配置存于 `/opt/ufi-automations/config/news_feeds.json`，采集 OpenAI / DeepMind / Hugging Face / MIT Tech Review / HN / Ars Technica 等可信源（直连遇墙自动走瞬时代理），默认 `08:15` 调用低价可替换 LLM（默认 DeepSeek）生成今日（24h）或近三天（72h）前瞻研报推送邮箱；接口位于 `/api/news/{status,config,run}`。

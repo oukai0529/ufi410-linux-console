@@ -1,6 +1,8 @@
 # UFI-410 On-Device Automation Server (`/opt/ufi-automations`)
 
-This directory is pre-scaffolded on the **UFI103S_V02 (Snapdragon 410 MSM8916, 4x Cortex-A53, Debian 12 aarch64)** for AI coding agents (`Codex`, `Claude Code`, `Antigravity`, etc.) to deploy lightweight 24/7 automations without modifying core `/opt/ufi-manager` files.
+> On-device reference for AI coding agents and automation scripts (`Codex`, `Claude Code`, `Antigravity`, etc.). See repository root `AGENT_DEV_GUIDE.md` ([中文](../../AGENT_DEV_GUIDE.md) | [English](../../docs/en/AGENT_DEV_GUIDE.md)) for full architecture details.
+
+This directory is pre-scaffolded on the **UFI103S_V02 (Snapdragon 410 MSM8916, 4x Cortex-A53, Debian 12 aarch64)** to deploy lightweight 24/7 automations without modifying core `/opt/ufi-manager` files.
 
 ## 1. Resource Budget & Hardware Safety Rules
 - **CPU**: 4x ARM Cortex-A53 (`200..1000 MHz`, idle load `~0.08`). Plenty of headroom for Python/Bash bots, webhooks, schedulers, and parsers.

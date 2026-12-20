@@ -40,7 +40,7 @@ jobs:
           mkdir -p dist
           tar --exclude='__pycache__' --exclude='*.pyc' -czf "dist/ufi-manager-${TAG}.tar.gz" \
             ufi-manager scripts/deploy_ufi_manager.py scripts/ufi_adb.py scripts/usb_ssh.ps1 \
-            scripts/fix_win11_usb_drivers.ps1 README.md USER_MANUAL.md FLASH_AND_RECOVERY.md AGENT_DEV_GUIDE.md VERSION CHANGELOG.md LICENSE
+            scripts/fix_win11_usb_drivers.ps1 README.md README_zh.md USER_MANUAL.md FLASH_AND_RECOVERY.md AGENT_DEV_GUIDE.md VERSION CHANGELOG.md LICENSE
           (cd dist && sha256sum "ufi-manager-${TAG}.tar.gz" > SHA256SUMS.txt)
           ls -lh dist/
 

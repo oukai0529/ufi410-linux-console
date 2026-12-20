@@ -1,10 +1,12 @@
-# 高通 410 (MSM8916 / UFI103S / UFI001C / UZ801) 刷机与 9008 救砖全指南 (`FLASH_AND_RECOVERY.md`)
+# 高通 410 (MSM8916 / UFI103S / UFI001C / UZ801) 刷机与 9008 救砖指南 (`FLASH_AND_RECOVERY.md`)
 
-> 本指南面向**手头有同款或类似高通 410 随身 WiFi 棒子的玩家**与 **AI Agent**，完整覆盖从原厂安卓备份、Win11 驱动排坑、9008 / Fastboot 刷入 Debian 12、恢复基带到部署 `UFI-Manager` 及彻底变砖急救的全流程。
+**简体中文** | [English](docs/en/FLASH_AND_RECOVERY.md)
+
+> 本指南面向使用同款或兼容高通 410 (MSM8916) USB 无线终端的开发者与 **AI Agent**，完整覆盖原机备份、Windows 11 驱动配置、9008 / Fastboot 刷入 Debian 12、基带固件还原、`UFI-Manager` 部署及底层救砖流程。
 
 ---
 
-## ⚠️ 刷机前生死铁律（必看！）
+## ⚠️ 刷机前重要注意事项
 
 1. **先全盘备份！尤其是原机基带校准分区（EFS：`modemst1`、`modemst2`、`fsg`）与原机 `aboot`！**
    - 每一根 410 棒子的 IMEI、射频校准参数都在 `modemst1` / `modemst2` / `fsg` 里。**一旦误抹且无备份，基带会永久无信号、IMEI 归零！**
@@ -42,7 +44,7 @@
 # 1. 测试 9008 握手并读取原机分区表
 edl printgpt --loader=prog_emmc_firehose_8916.mbn
 
-# 2. 至少备份 EFS 与原机 aboot（最关键的保命文件！）
+# 2. 至少备份 EFS 与原机 aboot（关键基带分区）
 edl r modemst1,modemst2,fsg,aboot backup_modemst1.bin,backup_modemst2.bin,backup_fsg.bin,backup_aboot.bin --loader=prog_emmc_firehose_8916.mbn
 
 # 3. 强烈建议：直接全盘备份一份完整 4GB 镜像（约 5-8 分钟）
@@ -117,4 +119,4 @@ edl rf full_backup_4gb.bin --loader=prog_emmc_firehose_8916.mbn
 | **连错上级 WiFi 找不到棒子 IP，热点也不见了** | STA 模式正在尝试连接错误/不可达的 WiFi | **方法 1**：插电运行状态下**长按 Reset 键 2 秒**强制拉起 `UFI-410-Manager` 热点；<br>**方法 2**：直接插电脑 USB 访问固定地址 `http://192.168.69.1`。 |
 | **插入电脑 USB 有 RNDIS 网卡但 SSH/网页连不上** | 宿主机开了 Clash/FlClash TUN 劫持了私有网段，或 Windows 防火墙拦截 | 1) 在代理软件放行 `192.168.69.0/24`；<br>2) 直接运行 `python scripts/ufi_adb.py shell "ip a"`——ADB 走纯 USB 通道，**无视一切网络栈和防火墙**！ |
 | **开机读不到 SIM 卡 / 显示 `no-atr-received`** | 冷启动 SIM MUX 时序或卡槽氧化 | 在网页「移动网络」点 **「MPSS 热恢复」**，或在终端执行 `/usr/local/sbin/ufi-modem-recover.sh`（10 秒免重启热恢复）。 |
-| **刷坏内核/误删系统文件彻底不开机（真变砖）** | 软件系统损坏（9008 硬件引导永远刷不死） | 拔下棒子 → **按住 Reset 键不放**插入电脑 USB 3 秒 → 确认设备管理器出现 `QHSUSB__BULK (05C6:9008)` → 用 `edl wf full_backup_4gb.bin` 恢复黄金全盘备份，或重跑 `python scripts/flash_debian_9008.py` 即可满血复活！ |
+| **刷坏内核/误删系统文件导致无法启动** | 系统软件分区损坏（9008 硬件引导层不可覆写，仍可恢复） | 拔下设备 → **按住 Reset 键不放**插入电脑 USB 3 秒 → 确认设备管理器出现 `QHSUSB__BULK (05C6:9008)` → 使用 `edl wf full_backup_4gb.bin` 恢复全盘备份，或重新执行 `python scripts/flash_debian_9008.py` 即可恢复。 |

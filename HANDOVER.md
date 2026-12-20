@@ -1,6 +1,8 @@
-# UFI103S_V02 (MSM8916 / Qualcomm 410) 全功能 Linux 随身 WiFi & 短信/eUICC 管理平台 — 交接与进度文档
+# UFI103S_V02 (MSM8916 / Qualcomm 410) Linux 无线终端与通信管理平台 — 技术交接与进度文档
 
-> **用途**：本文件由 Agent 随每个小节点强制同步更新并 `git commit`。若发生断电、断网、额度耗尽或更换 Agent（如 Codex / Claude Code / 其他 AI），新接手的 Agent 只需阅读本文件、[AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) 与 `git log`，即可无缝衔接全部上下文、硬件状态、接口规范、已踩内核坑与后续自动化扩展。
+**简体中文** | [English](docs/en/HANDOVER.md)
+
+> **用途**：本文件随每个研发里程碑同步更新并提交至 Git。若发生任务中断或更换协作 AI Agent（如 Codex / Claude Code 等），接手者只需阅读本文件、[AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) 与 `git log`，即可完整衔接硬件参数、接口规范、已知内核限制与扩展机制。
 
 ---
 
@@ -55,7 +57,7 @@
    - `ufi-modem-ready.service`、`ufi-modem-recover.sh` 与 `modem_ctl.py` 均已覆盖冷启动或基带重启后 UIM Slot 1 偶发锁死在 `no-atr-received (3)` 或 `possibly-removed (6)` 的问题（自动执行至多 2 轮 SIM MUX 重设 + `uim-sim-power-off/on=1` 复位并 `systemctl reset-failed ModemManager`）；拨号时自动同步 `--3gpp-set-initial-eps-bearer-settings` 消除电信版出厂默认 `ctlte` 初始承载冲突。
 6. **⚠️ `wcn36xx` 无线与 4G 上下行非对称速率成因与优化结论**：
    - 已永久关闭 `wcn36xx` BMPS 省电、迁至 `Ch 11` + `SHORT-GI-20`、开启 4 核 `RPS/XPS`、4MB TCP 窗口、`txqueuelen=150` 及 `iptables mangle` 下行 `DSCP/TOS -> TID 0` 归一化（防止运营商下行 QoS DSCP 触发 `wcn36xx` 多 TID BA 队列停顿），实测手机无线上传达 **`30.2 Mbps`**，`wwan0` 直连及内核 NAT 转发下行达 **`16.3 ~ 21.7 Mbps`**。
-   - 宿舍晚高峰出现“上行 30Mbps、下行 1~3Mbps”由两层硬件客观因素叠加：① 本机为电信定制射频（仅 FDD `B1/B3/B5` + 单天线 `1x1 SISO` 无副天线分集与 CA，无移动大容量 TDD `B38–41`），宿舍区的 `B1/B5` 实测归属中国电信 (`46011`)，移动卡只能驻留唯一的 `FDD B3`——FDD 上下行频谱独立（各 20MHz），晚高峰宿舍下行频谱拥塞而上行频谱空载；② 主线开源 `wcn36xx` 驱动的 WiFi 发送路径受固件速率控制与 DXE 中断批处理限制，无线下行上限低于无线上行。已在 Web 界面提供 **LTE B1/B3/B5 锁频功能**，换插电信/联通/港卡时可一键切至空载的 `B1` 或穿墙 `B5`。
+   - 晚高峰高负荷小区出现“上行 30Mbps、下行 1~3Mbps”由两层硬件客观因素叠加：① 本机为电信定制射频（仅 FDD `B1/B3/B5` + 单天线 `1x1 SISO` 无副天线分集与 CA，无移动大容量 TDD `B38–41`），在实测区域内 `B1/B5` 归属中国电信 (`46011`)，中国移动卡仅能驻留单一 `FDD B3`——FDD 上下行频谱独立（各 20MHz），晚高峰下行频谱拥塞而上行相对空载；② 主线开源 `wcn36xx` 驱动的 WiFi 发送路径受固件速率控制与 DXE 中断批处理限制，无线下行上限低于无线上行。已在 Web 界面提供 **LTE B1/B3/B5 锁频功能**，使用支持多频段的 SIM 卡时可按需切换至空载的 `B1` 或低频 `B5`。
 7. **⚠️ 闪存免磨损、前端防旧缓存机制与宿主机 FlClash 代理提醒**：
    - 根分区已启用 `noatime,commit=60`、`journald` 纯内存 `Storage=volatile (12MB)`、`/tmp` `tmpfs (64MB)` 及每小时 SQLite 定量裁剪 + `wal_checkpoint(TRUNCATE)`。
    - **三层防浏览器旧缓存混载**：`scripts/deploy_ufi_manager.py` 在打包 `tarfile.TarInfo` 时强制写入当前 `mtime`（杜绝 `1970-01-01` 导致 `aiohttp` 对 F5 返回 `304 Not Modified` 混载旧 CSS/JS/HTML）；`app.py` 对 `/` 与 `/static/*` 注入 `Cache-Control: no-cache, no-store, must-revalidate`；`index.html` 带静态资源版本号并内联关键 SVG 尺寸防护样式。
@@ -67,7 +69,7 @@
 
 - [x] **M0–M4**：资料研读、Win11 HVCI 兼容驱动修复、提取原机 EFS + MPSS `aboot`、9008 Firehose 直刷 Debian 12 + SHA-256 校验通过。
 - [x] **M5 & M7**：基带固件、USB RNDIS+ADB 复合设备、SSH、`lpac v2.3.0`（隔离 `libqmi 1.36`）、`avahi-daemon` 及自研全功能 `UFI-Manager` 部署上线。
-- [x] **M6**：实体 eUICC 白卡在线切卡 + 防漫游零偷跑实测通过；国内实卡 4G 拨号、双向中文长短信、三邮箱（QQ/163/Gmail）转发、上级 WiFi 零流量转发及无 VoLTE 边界核验全部通过。
+- [x] **M6**：实体 eUICC 白卡在线切卡 + 漫游防流量消耗硬锁实测通过；国内实卡 4G 拨号、双向中文长短信、多邮箱 SMTP（QQ/163/Gmail）转发、上级 WiFi 零流量转发及无 VoLTE 边界核验全部通过。
 - [x] **M8（本节点完成）**：
   - [x] **无线与 4G 多频段实测诊断**：完成 `wwan0` 直连 vs `netns` NAT 转发 vs `wcn36xx` 收发基准实测与 `B1/B3/B5` 锁频实测，加入下行 DSCP 归一化与初始 EPS 承载 APN 自动同步。
   - [x] **片上 TSENS 硬件测温 + 智能动态温控**：实现 QFPROM 双点校准 5 路传感器测温与 10 秒闭环动态调频（空闲 800MHz 低温护卡 / 跑流 1GHz / 高温 400MHz 断流保护）。
@@ -107,7 +109,7 @@
     - 监控配置抽离为面向 AI Agent 友好的标准 JSON `/opt/ufi-automations/config/market_watch.json`（默认追踪 `QQQM`、`SPYM`、`BTC-USD`、`ETH-USD` 近 90 日日线 + `SGOV` 月度除息倒计时，预留 `below/above/pct_drop/pct_rise` 价格报警与自定义 `dividend_watch` 接口）。
     - 采用国内直连零限流多源链路：**美股/ETF 主用新浪美股日 K 接口、加密货币主用 Binance Vision 公开日 K 接口**（实测直连零 429，Yahoo + 瞬时 Mihomo 代理作后备）。
     - **零图片零开销纯代码渲染**：彻底移除 Pillow 光栅图与磁盘 PNG 写入（0 MB 额外内存、0 KB 闪存图片写入）；网页端采用纯代码交互式矢量 SVG（无限清晰度、自动适配明亮/黑暗主题、支持 `7天/30天/90天` 切换与悬停/触控十字线查价）；邮件端采用 100% 兼容 QQ/163/Gmail 的纯 HTML/CSS 精密柱顶走势图（零附件），默认每日 `08:10` 推送、每 30 分钟静默轮询报警。
-  - [x] **AI 服务商「仅大陆直连」保护 (`direct_only`) 与 FastAIToken 接入**：为 `ai_providers` 增加 `direct_only` 字段（自动识别 `fastaitoken.com`、`deepseek.com` 等仅大陆可访问端点，永不误走海外 Mihomo 代理），实测 `fastaitoken.com` 13 个 GPT 模型（含 `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-5.5`、`codex-auto-review`）拉取与推理+工具调用全通。
+  - [x] **AI 服务商「仅大陆直连」保护 (`direct_only`)**：为 `ai_providers` 增加 `direct_only` 字段（自动识别仅限大陆 IP 访问的 API 端点，严禁误走海外 Mihomo 代理），实测多模型拉取、推理强度切换与本机工具调用全通。
   - [x] **机身三色 RGB LED 智能 7 色状态指示引擎 (`system_ctl.py` / `app.py`)**：
     - 经从原厂安卓 `02root.bin`、`boot_123_ref.img` 与 `Immortal_UFI103S` 三份设备树交叉核验：`UFI103S_V02` 的真实物理三色 LED 引脚为 **Red=`GPIO 22` (`gpio534`)、Green=`GPIO 21` (`gpio533`)、Blue=`GPIO 20` (`gpio532`)**（高电平有效）；而当前 Debian 内核沿用 `uz801` DTB 将 `/sys/class/leds/*` 错绑到了空脚 GPIO 6/7/8，且未占用的 GPIO 20 默认上拉导致蓝灯长期微亮偏紫白。
     - `system_ctl.py` 现直接导出并驱动真实硬件引脚 **`gpio534` (R) / `gpio533` (G) / `gpio532` (B)**（若未来刷入 `ufi001c` DTB 占用了这三根引脚则自动回落 `/sys/class/leds/*`，并始终硬编码跳过 `mmc0::` 禁区），自由混出 **绿/青/蓝/紫/黄/红/白 + 灭** 7 色，配合零唤醒 `asyncio` 灯效协程实现常亮、快/慢闪、经典双搏心跳与 WiFi 流量闪烁。
@@ -130,7 +132,7 @@
 ## 5. 核心文件清单
 
 - [README.md](README.md) — 开源项目总览、架构图、功能清单与自动发版说明
-- [USER_MANUAL.md](USER_MANUAL.md) — 13 模块全功能保姆级操作手册与 LED 灯语
+- [USER_MANUAL.md](USER_MANUAL.md) — 13 模块详细操作手册与 LED 状态说明
 - [FLASH_AND_RECOVERY.md](FLASH_AND_RECOVERY.md) — 9008 / Fastboot 刷机、Win11 HVCI 驱动与救砖指南
 - [HANDOVER.md](HANDOVER.md) — 全局交接、硬件档案与内核避坑主文档
 - [AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) — 面向 Codex / AI Agent 的无线 HTTP 运维 API 与 `/opt/ufi-automations` 二次开发规范

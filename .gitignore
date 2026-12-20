@@ -1,4 +1,5 @@
 # Large firmware dumps, vendor archives, local build & private keys (NEVER push to Git!)
+# 严禁将全盘固件备份、隐私凭据与本地构建产物纳入公开仓库
 build/
 dist/
 ppp/

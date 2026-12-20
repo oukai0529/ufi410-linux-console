@@ -1,11 +1,19 @@
 # Changelog
 
+**English** | [简体中文](CHANGELOG.md) *(Bilingual Release Log / 中英双语变更日志)*
+
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [v1.1.1] - 2026-12-20
+
+- Bilingual EN/ZH docs, neutral technical wording, compact ASCII architecture & sanitized demo screenshots / 新增全套中英双语文档、规范中性技术措辞、恢复紧凑架构图与脱敏示例截图
+
 ## [v1.1.0] - 2026-12-20
 
-- 新增 Bilibili 多账号每日 65 经验与漫画自动签到；新增电脑本地零棒子负载全 13 模块横屏/竖屏脱敏界面截图生成器并集成至一键发版流；全面重构 README（居中 Hero + 明暗自适应顶图 + GitHub 原生 Mermaid 架构与发版图 + 29 张全界面画廊）
+- **Multi-Account Bilibili Check-in**: Added support for unlimited secondary Bilibili accounts (`bili_extra_accounts`) for daily 65-EXP & Manga check-in with isolated redacted storage. / 新增 Bilibili 多账号每日 65 经验与漫画自动签到（凭据独立脱敏存储）。
+- **Zero-Stick-Load Local UI Screenshot Pipeline**: Added `scripts/gen_docs_screenshots.py` (pure Python stdlib + local headless browser against mocked zero-PII data) generating 29 Desktop (`1440×900`) & Mobile (`390×844`) gallery PNGs automatically on every release. / 新增电脑本地零棒子负载全 13 模块横屏/竖屏脱敏界面截图生成器并集成至一键发版流。
+- **Documentation & Showcase Overhaul**: Redesigned `README` with theme-adaptive hero preview, badge bar, and complete 13-module Desktop & Mobile screenshot gallery. / 重构 README 视觉排版并补充全部 13 模块横竖屏脱敏画廊。
 
 ## [v1.0.0] - 2026-12-20
 
@@ -15,7 +23,7 @@ Releases are published automatically via `scripts/release.py` and `.github/workf
   - Hardware SIM MUX (`ufi-sim-mux.sh`), MPSS 24/7 Watchdog & Hot-Recovery (`ufi-modem-recover.sh`), fixed USB RNDIS MAC + non-hijacking DHCP (`192.168.69.1`), mDNS (`http://ufi.local`), and flash-wear protection (`noatime,commit=60` + volatile RAM `journald`).
 - **Shadcn UI / Vercel Geist Unified Responsive Web Console (13 Modules)**:
   - **Dashboard**: Real-time signal/RSRP/band, traffic, TSENS 5-sensor on-chip temperature, 24h upcoming script schedule preview, live service & process manager.
-  - **Cellular & Roam Guard**: Roaming hard-lock (zero data leak for overseas SIMs like giffgaff), LTE FDD B1/B3/B5 band locking, manual carrier scan, APN presets, USSD (`*100#`), per-SIM monthly traffic quota guard.
+  - **Cellular & Roam Guard**: Roaming hard-lock (zero cellular data consumption for roaming keep-alive SIMs), LTE FDD B1/B3/B5 band locking, manual carrier scan, APN presets, USSD (`*100#`), per-SIM monthly traffic quota guard.
   - **SMS & Call Center**: Two-way Chinese/UTF-8 SMS send/receive, auto-delete SIM cache, call auto-reject & logging (with clear UFI103_CT no-VoLTE hardware note).
   - **Multi-Channel Smart Forwarder**: SMTP (SSL/STARTTLS with HTML & CID image support), Webhook, PushPlus, Bark, Telegram, Feishu, DingTalk, ServerChan with SQLite exponential-backoff retry queue.
   - **eUICC / eSIM Manager**: Built-in `lpac v2.3.0` (isolated `libqmi 1.36`) to read EID/profiles and switch active eSIM profiles on removable eUICC cards (e.g. ECP/5ber/9eSIM).

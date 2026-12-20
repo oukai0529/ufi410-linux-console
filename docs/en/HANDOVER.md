@@ -1,0 +1,65 @@
+# UFI103S_V02 (MSM8916 / Qualcomm 410) Engineering Handover & Hardware Ledger
+
+[简体中文](../../HANDOVER.md) | **English**
+
+> **Purpose**: Maintained continuously across every milestone so any developer or AI Agent (Codex / Claude Code / Antigravity) can inspect hardware specs, verified kernel workarounds, and release workflows and resume immediately without regressions.
+
+---
+
+## 1. Hardware & System Profile
+
+| Item | Specification |
+|---|---|
+| Board Revision | `UFI103S_V02` (circuit-compatible with `thwc,ufi001c`) |
+| SoC / CPU | Qualcomm Snapdragon 410 (`MSM8916`), 4× Cortex-A53 `aarch64` (`200/400/800/1000 MHz`) |
+| On-Chip Thermal | Read-only TSENS calibration (`0x0005c000+0xD0..0xD7,0xEF`) + status (`0x004a9030`) delivering 0.1°C 5-sensor readings (CPU0-1 / CPU2-3 / GPU / Modem0 / Modem1) |
+| RAM / Storage | `512 MB` RAM (`372.7 MB` usable + `256 MB` LZ4 ZRAM, steady-state `~112 MB`) / `4 GB` eMMC (`3.3 GB` ext4 rootfs, `noatime,commit=60` + volatile `journald`, `~2.3–2.4 GB` free) |
+| Modem / RF | Original EFS restored locally; `/lib/firmware` (58 files); firmware `UFI103_CT 20220801`; FDD **`B1/B3/B5`** + WCDMA + GSM (`1×1 SISO`, no TDD B38–41, no VoLTE/IMS) |
+| WiFi | Single-radio `2.4 GHz` `WCN3620` (`wcn36xx`); Smart STA + 16s AP fallback + 2s Reset key rescue |
+| SIM Slot | External full-size SIM via `GPIO 512=0, 513=0, 514=1, 515=0` (`ufi-sim-mux.service`; `openstick-sim-changer` masked) |
+| RGB LED | Real physical LEDs wired to **Red=`GPIO 22` (`gpio534`), Green=`GPIO 21` (`gpio533`), Blue=`GPIO 20` (`gpio532`)** (active-high digital on/off) |
+| OS | **Debian 12 Bookworm** (`aarch64`, Linux `6.4.0-rc4`, OpenStick 14-partition GPT, MPSS-enabled `lk2nd` `aboot`) |
+
+---
+
+## 2. Access Interfaces
+
+| Service | Endpoint | Notes |
+|---|---|---|
+| **AP Hotspot** | `UFI-410-Manager` / `http://192.168.68.1` / `http://ufi.local` | WPA2-CCMP, Ch 11, 20 dBm, Short-GI (`ufi12345678`) |
+| **USB RNDIS** | `http://192.168.69.1` | Fixed MACs (`02:00:c2:a7:5c:19` / `:18`), no default gateway advertised (never hijacks host internet) |
+| **Web Console** | Port `80` (`ufi-manager.service`) | Default `admin` / `admin123` |
+| **SSH / WinUSB ADB** | `ssh root@192.168.69.1` / `scripts/ufi_adb.py` | Key at `build/keys/ufi_ed25519` (gitignored); ADB ignores host VPN/firewall |
+
+---
+
+## 3. Critical Kernel Findings & Do-Not-Regress List
+
+1. **NEVER touch `/sys/class/leds/mmc0::/*`** — triggers instant Linux 6.4 kernel panic. Blocked in `apply_led_mode()`, `exec_shell_command()`, and `manage_file_sync()`.
+2. **NEVER read QFPROM `0x0005c000+0x00..0xBF` or dump `/sys/kernel/debug/regmap/0-00/registers`** — triggers TrustZone XPU or PM8916 reset. Only `0xD0..0xD7` and `0xEF` are readable for TSENS.
+3. **Linux 6.4 `rpmsg` `wwan0qmi0` Hot-Recovery**: `/usr/local/sbin/ufi-modem-recover.sh` safely stops `ModemManager`/`rmtfs`, reloads `4080000.remoteproc`, resets SIM MUX GPIO, and restarts the modem stack within ~10s without rebooting (triggered automatically by the 5s watchdog after 20s disconnect).
+4. **Fixed USB RNDIS MAC & RAM Leases**: Fixed `host_addr`/`dev_addr` in `/usr/sbin/linux-usb-gadget` and moved `dnsmasq` leases to `/tmp/dnsmasq.leases` to prevent DHCP exhaustion and Windows re-enumeration.
+5. **Cold-Boot SIM Recovery**: `ufi-modem-ready.sh` & `modem_ctl.py` automatically recover `no-atr-received (3)` and `possibly-removed (6)` via SIM MUX reset + QMI UIM power cycle and synchronize initial EPS bearer APN.
+6. **`wcn36xx` & Asymmetric LTE Tuning**: Disabled BMPS power-save, enabled HT20 Short-GI + 4-core RPS/XPS + 4 MB TCP windows + `iptables` downlink DSCP -> TID 0 normalization; exposed LTE `B1/B3/B5` band locking for congested cells.
+7. **3-Layer Anti-Stale-Cache Deployment**: `deploy_ufi_manager.py` stamps current `mtime` into tar headers (avoiding `1970-01-01` HTTP `304` mismatches), `app.py` sends `Cache-Control: no-cache, no-store`, and `index.html` versions static assets.
+
+---
+
+## 4. Completed Milestones (M0–M12.1)
+
+- **M0–M7**: Win11 HVCI driver repair, EFS/aboot extraction, 9008 Debian 12 flashing, RNDIS/SSH/lpac/Avahi provisioning, core `UFI-Manager`, eUICC switching, roaming hard-lock, two-way SMS, and multi-SMTP forwarding.
+- **M8**: TSENS 5-sensor thermal governor, 24/7 MPSS hot-recovery, eMMC wear protection, NITZ+NTP+HTTP clock recovery, LTE band locking, USSD, Web Root Shell, `/opt/ufi-automations` framework, and unified Shadcn UI / Vercel Geist responsive SPA with astronomical sunrise/sunset theme switching.
+- **M9**: Native ARM64 AdGuard Home (`*:53` + 100k rules + RAM query log) and zero-idle-RAM on-demand Mihomo multi-subscription cleaner with AI unlock, IP purity caching, and GitHub Secret Gist sync.
+- **M10**: Multi-account Bilibili 65-EXP (2026 WBI + `buvid3`) and TiebaLite 2-stage all-forum daily auto check-in.
+- **M11**: Pure-Python Codex-style AI Agent (`ufi-agent`) with `direct_only` protection & Git snapshots, pure-SVG 90D market charts + pure HTML/CSS email trends + SGOV ex-dividend monitor, low-cost swappable-LLM AI frontier brief, and real-GPIO 7-color RGB LED engine.
+- **M12 & M12.1**: Dashboard 12h/24h/48h schedule preview + live service/process manager, full bilingual documentation, zero-stick-load local 29-shot UI screenshot generator (`scripts/gen_docs_screenshots.py`), and automated zero-secret GitHub Release pipeline (`scripts/release.py` + `.github/workflows/release.yml`).
+
+---
+
+## 5. Automated Release Workflow (For Future Agents)
+
+- **Public Repo**: `https://github.com/oukai0529/ufi410-linux-console` (clean public branch **`main`** only — **NEVER push legacy `master`**!).
+- **Release Procedure**:
+  1. Stay on `main`, edit code, and test live via `python scripts/deploy_ufi_manager.py`.
+  2. Run `python scripts/release.py --bump patch --notes "EN summary / 中文摘要" --push` (or `--bump minor`; pass `--skip-screenshots` if UI did not change).
+  3. The script automatically refreshes all 29 zero-PII screenshots locally, runs dual-pass secret & 2 MB file audits, bumps `VERSION` & `CHANGELOG.md`, commits & tags, pushes using local gitignored `build/keys/github_repo_token.txt`, and triggers GitHub Actions to publish the Release archive + `SHA256SUMS.txt`.
