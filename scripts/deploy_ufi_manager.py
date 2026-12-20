@@ -3,6 +3,7 @@
 Fast single-stream tar-over-SSH deployer for ufi-manager -> root@192.168.69.1.
 Normalizes LF line endings automatically for all scripts and Python/web files.
 """
+import hashlib
 import io
 import os
 import subprocess
@@ -10,7 +11,7 @@ import sys
 import tarfile
 import time
 
-BASE = r"D:\antigravity-workspace\410"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = os.path.join(BASE, "build", "keys", "ufi_ed25519")
 HOST = "root@192.168.69.1"
 SRC = os.path.join(BASE, "ufi-manager")
@@ -53,7 +54,8 @@ def build_tar_bytes() -> bytes:
     now_ts = int(time.time())
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         for rel_src, rel_dst, mode in files:
-            data = open(os.path.join(SRC, rel_src), "rb").read().replace(b"\r\n", b"\n")
+            with open(os.path.join(SRC, rel_src), "rb") as src:
+                data = src.read().replace(b"\r\n", b"\n")
             ti = tarfile.TarInfo(name=rel_dst)
             ti.size = len(data)
             ti.mode = mode
@@ -62,36 +64,52 @@ def build_tar_bytes() -> bytes:
     return buf.getvalue()
 
 
+def install_command(payload: bytes) -> str:
+    # Check the complete upload before touching live files. Keep automation edits
+    # and replace each program in its own directory, including masked units.
+    return r"""set -eu
+stage=$(mktemp -d /tmp/ufi-deploy.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+cat > "$stage/update.tgz"
+echo "PAYLOAD_HASH  $stage/update.tgz" | sha256sum -c -
+tar -xzf "$stage/update.tgz" -C "$stage"
+mkdir -p /var/lib/ufi-manager/intel /etc/ufi-manager /opt/ufi-automations/config \
+    /opt/ufi-automations/jobs /opt/ufi-automations/services /opt/ufi-automations/logs
+tar -tzf "$stage/update.tgz" > "$stage/files"
+while IFS= read -r path; do
+    case "$path" in opt/ufi-automations/*) [ ! -e "/$path" ] || continue ;; esac
+    mkdir -p "/$(dirname "$path")"
+    tmp=$(mktemp "/$path.XXXXXXXX")
+    cp -p "$stage/$path" "$tmp"
+    mv -fT "$tmp" "/$path"
+done < "$stage/files"
+sync
+mount -o remount,noatime,commit=60 / 2>/dev/null || true
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=12M\nRuntimeKeepFree=24M\nForwardToSyslog=no\n' >/etc/systemd/journald.conf.d/99-ufi-ramlog.conf
+systemctl restart systemd-journald 2>/dev/null || true
+systemctl daemon-reload
+systemctl disable openstick-sim-changer.service 2>/dev/null || true
+systemctl mask openstick-sim-changer.service 2>/dev/null || true
+systemctl enable ufi-sim-mux ufi-modem-ready ufi-net-init ufi-manager
+/usr/local/sbin/ufi-sim-mux.sh
+if ! pgrep -f '[h]ostapd.*/etc/ufi-manager/hostapd.conf' >/dev/null 2>&1; then
+    systemctl restart ufi-net-init
+fi
+systemctl restart ufi-manager
+systemctl is-active ufi-manager
+curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1/api/health
+""".replace("PAYLOAD_HASH", hashlib.sha256(payload).hexdigest())
+
+
 def main():
     payload = build_tar_bytes()
     print(f"[1/2] Streaming ufi-manager bundle ({len(payload)} bytes) to {HOST}...", flush=True)
-    remote_cmd = (
-        "mkdir -p /opt/ufi-manager/static /usr/local/sbin /usr/local/bin /var/lib/ufi-manager/intel /etc/ufi-manager "
-        "/opt/ufi-automations/config /opt/ufi-automations/hooks/on_event.d /opt/ufi-automations/jobs /opt/ufi-automations/services /opt/ufi-automations/logs && "
-        "rm -f /etc/systemd/system/ufi-sim-mux.service /etc/systemd/system/ufi-modem-ready.service /etc/systemd/system/ufi-net-init.service /etc/systemd/system/ufi-manager.service /etc/systemd/system/ufi-auto@.service && "
-        "tar -xzf - -C / && "
-        "mount -o remount,noatime,commit=60 / 2>/dev/null || true && "
-        "mkdir -p /etc/systemd/journald.conf.d && "
-        "printf '[Journal]\\nStorage=volatile\\nRuntimeMaxUse=12M\\nRuntimeKeepFree=24M\\nForwardToSyslog=no\\n' >/etc/systemd/journald.conf.d/99-ufi-ramlog.conf && "
-        "systemctl restart systemd-journald 2>/dev/null || true && "
-        "rm -rf /var/log/journal/* 2>/dev/null || true && "
-        "sync && "
-        "systemctl daemon-reload && "
-        "systemctl disable openstick-sim-changer.service 2>/dev/null || true && "
-        "systemctl mask openstick-sim-changer.service 2>/dev/null || true && "
-        "systemctl enable ufi-sim-mux ufi-modem-ready ufi-net-init ufi-manager && "
-        "/usr/local/sbin/ufi-sim-mux.sh && "
-        "if ! pgrep -f 'hostapd.*/etc/ufi-manager/hostapd.conf' >/dev/null 2>&1; then systemctl restart ufi-net-init; fi && "
-        "systemctl restart ufi-manager && "
-        "sleep 3 && "
-        "systemctl is-active ufi-manager && "
-        "curl -sS http://127.0.0.1/api/health"
-    )
+    remote_cmd = install_command(payload)
     proc = subprocess.run(
         [
             "ssh", "-i", KEY,
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=NUL",
+            "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ConnectTimeout=10",
             HOST, remote_cmd,
         ],

@@ -17,15 +17,13 @@ Usage:
   python scripts/release.py --bump patch --notes "Bugfix Y" --skip-screenshots --push
 """
 import argparse
+import base64
 import datetime
 import json
 import os
 import re
 import subprocess
 import sys
-import tarfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,10 +69,7 @@ def get_tracked_files() -> list[str]:
     return [path for path in run_git("ls-files", "-z").stdout.split("\0") if path]
 
 
-def audit_tree(files: list[str] | None = None) -> list[str]:
-    """Scans every file in the public tree for secrets, personal info, forbidden files, or oversized binaries."""
-    targets = files if files is not None else get_tracked_files()
-    errors: list[str] = []
+def audit_patterns():
     patterns = list(SECRET_PATTERNS)
     if PRIVATE_PATTERNS.exists():
         try:
@@ -88,8 +83,18 @@ def audit_tree(files: list[str] | None = None) -> list[str]:
                 if not isinstance(expr, str) or not expr or not isinstance(ignore_case, bool):
                     raise ValueError
                 patterns.append(("local rule", re.compile(expr, re.I if ignore_case else 0)))
+                # Match embedded regex source too, even when it contains escapes.
+                patterns.append(("local rule source", re.compile(re.escape(expr))))
         except (OSError, ValueError, TypeError, re.error):
-            return ["[INVALID] Check local release rules in build/keys"]
+            raise ValueError("Invalid local release rules in build/keys") from None
+    return patterns
+
+
+def audit_tree(files: list[str] | None = None) -> list[str]:
+    """Check current tracked files. Never echo a matching line or a private rule."""
+    targets = files if files is not None else get_tracked_files()
+    errors: list[str] = []
+    patterns = audit_patterns()
     for rel in targets:
         if os.path.basename(rel) in FORBIDDEN_FILES or rel in FORBIDDEN_FILES:
             errors.append(f"[FORBIDDEN_FILE] {rel}")
@@ -114,6 +119,40 @@ def audit_tree(files: list[str] | None = None) -> list[str]:
             if m:
                 line = txt.count("\n", 0, m.start()) + 1
                 errors.append(f"[SECRET:{label}] {rel} (line {line})")
+    return errors
+
+
+def audit_history(*refs: str) -> list[str]:
+    """Scan reachable file contents, commits and annotated tags once per object."""
+    if run_git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        return ["[INCOMPLETE] History audit requires a full clone."]
+    patterns = audit_patterns()
+    errors = []
+    objects = run_git("rev-list", "--objects", *refs).stdout.splitlines()
+    with subprocess.Popen(["git", "cat-file", "--batch"], cwd=ROOT,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        for row in objects:
+            oid, _, path = row.partition(" ")
+            proc.stdin.write(oid.encode("ascii") + b"\n")
+            proc.stdin.flush()
+            _, kind, size = proc.stdout.readline().split()
+            data = proc.stdout.read(int(size))
+            if proc.stdout.read(1) != b"\n":
+                raise RuntimeError("Truncated Git object")
+            if kind == b"tree":
+                continue
+            if kind == b"blob":
+                if len(data) > MAX_FILE_BYTES or Path(path).name in FORBIDDEN_FILES:
+                    errors.append(f"[BLOCKED] object {oid[:12]}")
+                    continue
+                if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    continue
+            text = data.decode("utf-8", errors="replace")
+            if any(pattern.search(text) for _, pattern in patterns):
+                errors.append(f"[SECRET] {kind.decode()} {oid[:12]}")
+        proc.stdin.close()
+        if proc.wait():
+            raise RuntimeError("Git history scan failed")
     return errors
 
 
@@ -163,6 +202,9 @@ def build_local_tarball(tag: str) -> Path:
         "ufi-manager",
         "scripts/deploy_ufi_manager.py",
         "scripts/ufi_adb.py",
+        "scripts/linux-usb-gadget",
+        "HANDOVER.md",
+        "docs/en",
         "scripts/usb_ssh.ps1",
         "scripts/fix_win11_usb_drivers.ps1",
         "README.md",
@@ -174,11 +216,9 @@ def build_local_tarball(tag: str) -> Path:
         "CHANGELOG.md",
         "LICENSE",
     ]
-    with tarfile.open(out_path, "w:gz") as tf:
-        for rel in include_paths:
-            p = ROOT / rel
-            if p.exists():
-                tf.add(p, arcname=rel, filter=lambda ti: None if ("__pycache__" in ti.name or ti.name.endswith(".pyc")) else ti)
+    # Build from the immutable tag, so ignored local files cannot enter the bundle.
+    run_git("-c", "core.autocrlf=false", "archive", "--format=tar.gz",
+            f"--output={out_path}", f"refs/tags/{tag}", "--", *include_paths)
     return out_path
 
 
@@ -191,34 +231,34 @@ def read_token() -> str:
     return ""
 
 
-def push_to_github(branch: str, tag: str | None = None):
-    remote_url = run_git("remote", "get-url", "origin").stdout.strip()
-    tok = read_token()
-    push_url = remote_url
-    if tok and remote_url.startswith("https://") and "@" not in remote_url:
-        push_url = remote_url.replace("https://", f"https://x-access-token:{tok}@", 1)
+def github_git() -> tuple[list[str], dict]:
+    """Keep the PAT out of command arguments, repository config and Git URLs."""
+    cmd, env = ["git"], os.environ.copy()
+    token = read_token()
+    if token:
+        url = run_git("remote", "get-url", "--push", "--all", "origin").stdout.strip()
+        if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url):
+            raise RuntimeError("Expected a single GitHub HTTPS push URL without credentials.")
+        auth = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+        env["UFI_GIT_AUTH"] = "Authorization: Basic " + auth
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        cmd.extend(["-c", "credential.helper=", "--config-env=http.https://github.com/.extraHeader=UFI_GIT_AUTH"])
+    return cmd, env
 
-    print(f"[push] Pushing branch '{branch}' to origin...")
-    res = subprocess.run(
-        ["git", "push", push_url, f"HEAD:refs/heads/{branch}"],
-        cwd=str(ROOT),
-        text=True,
-        capture_output=True,
+
+def push_to_github(branch: str, tag: str):
+    if branch != "main" or run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() != "main":
+        raise RuntimeError("Only main may be released")
+    if run_git("rev-parse", f"refs/tags/{tag}^{{}}").stdout != run_git("rev-parse", "HEAD").stdout:
+        raise RuntimeError("Tag does not match HEAD")
+    cmd, env = github_git()
+    print(f"[push] Publishing main and {tag} atomically...")
+    result = subprocess.run(
+        [*cmd, "push", "--atomic", "--no-follow-tags", "origin", "HEAD:refs/heads/main", f"refs/tags/{tag}"],
+        cwd=ROOT, env=env, capture_output=True,
     )
-    if res.returncode != 0:
-        err = (res.stderr or res.stdout or "").replace(tok, "***") if tok else (res.stderr or res.stdout or "")
-        raise RuntimeError(f"git push branch failed: {err.strip()}")
-    if tag:
-        print(f"[push] Pushing tag '{tag}' to origin (triggers GitHub Actions Release)...")
-        res2 = subprocess.run(
-            ["git", "push", push_url, f"refs/tags/{tag}"],
-            cwd=str(ROOT),
-            text=True,
-            capture_output=True,
-        )
-        if res2.returncode != 0:
-            err = (res2.stderr or res2.stdout or "").replace(tok, "***") if tok else (res2.stderr or res2.stdout or "")
-            raise RuntimeError(f"git push tag failed: {err.strip()}")
+    if result.returncode:
+        raise RuntimeError("Push failed. Verify repository access and remote refs before retrying.")
 
 
 def refresh_screenshots():
@@ -242,19 +282,32 @@ def main():
     ap.add_argument("--bump", choices=["patch", "minor", "major"], help="Auto-increment VERSION")
     ap.add_argument("--notes", default="", help="Release notes appended to CHANGELOG.md")
     ap.add_argument("--check", action="store_true", help="Run zero-secret audit only and exit")
+    ap.add_argument("--history", action="store_true", help="Check the full history of HEAD and local tags during --check")
+    ap.add_argument("--build", metavar="TAG", help="Package a checked-out release tag without changing any refs")
     ap.add_argument("--skip-screenshots", action="store_true", help="Skip auto-regenerating docs/screenshots/ PNGs")
     ap.add_argument("--push", action="store_true", help="Push branch and tag to GitHub origin")
-    ap.add_argument("--branch", default="main", help="Public release branch name (default: main)")
+    ap.add_argument("--branch", choices=["main"], default="main", help="Public release branch")
     args = ap.parse_args()
 
     # 1. Always audit first
     errs = audit_tree()
+    if args.history:
+        errs.extend(audit_history("HEAD", "--tags"))
+        if not errs:
+            print("[audit] History of HEAD and local tags passed configured checks.")
     if errs:
         print("RELEASE BLOCKED — Security / Cleanliness Audit Failed:", file=sys.stderr)
         for e in errs:
             print("  -", e, file=sys.stderr)
         sys.exit(1)
     print(f"[audit] PASS: no configured rule matched in {len(get_tracked_files())} tracked files.")
+    if args.build:
+        if args.build != "v" + VERSION_FILE.read_text().strip():
+            raise RuntimeError("Tag does not match VERSION")
+        if run_git("rev-parse", f"refs/tags/{args.build}^{{}}").stdout != run_git("rev-parse", "HEAD").stdout:
+            raise RuntimeError("Build tag does not match HEAD")
+        print(build_local_tarball(args.build))
+        return
     if args.check:
         return
 
@@ -270,11 +323,20 @@ def main():
 
     # Verify we are on the sanitized public branch (never accidentally push private legacy master!)
     cur_branch = run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-    if cur_branch != args.branch:
+    if cur_branch != "main" or args.branch != "main":
         raise RuntimeError(
             f"Current branch is '{cur_branch}', expected sanitized public branch '{args.branch}'. "
             f"Switch to '{args.branch}' first so legacy private history is never pushed!"
         )
+
+    tagged = run_git("tag", "-l", tag).stdout.strip()
+    if tagged:
+        if args.push and not run_git("status", "--porcelain").stdout.strip() and new_ver == cur_ver:
+            if audit_history("HEAD", f"refs/tags/{tag}"):
+                raise RuntimeError("Existing release history failed checks")
+            push_to_github(args.branch, tag)
+            return
+        raise RuntimeError(f"{tag} already exists. Choose a new version.")
 
     # 2. Auto-refresh sanitized UI screenshots locally (zero stick load) unless explicitly skipped
     if not args.skip_screenshots:
@@ -284,7 +346,9 @@ def main():
     update_changelog(tag, args.notes)
 
     # Re-audit including newly modified files
-    run_git("add", "-A")
+    run_git("add", "-u")
+    if (ROOT / "docs/screenshots").is_dir() and not args.skip_screenshots:
+        run_git("add", "--", "docs/screenshots")
     errs2 = audit_tree()
     if errs2:
         print("RELEASE BLOCKED after staging:", file=sys.stderr)
@@ -292,17 +356,17 @@ def main():
             print("  -", e, file=sys.stderr)
         sys.exit(1)
 
-    status = run_git("status", "--porcelain").stdout.strip()
+    status = run_git("status", "--porcelain", "--untracked-files=no").stdout.strip()
     if status:
         msg = f"release({tag}): {args.notes.strip() or 'publish ' + tag}"
         run_git("commit", "-m", msg)
         print(f"[git] Committed {tag} on '{args.branch}'.")
 
-    # Create or update annotated tag if not already pointing at HEAD
-    existing_tags = set(run_git("tag", "-l", tag).stdout.splitlines())
-    if tag not in existing_tags:
-        run_git("tag", "-a", tag, "-m", f"UFI-410 Linux Console {tag}\n\n{args.notes.strip()}")
-        print(f"[git] Created annotated tag {tag}.")
+    run_git("tag", "-a", tag, "-m", f"UFI-410 Linux Console {tag}\n\n{args.notes.strip()}")
+    print(f"[git] Created annotated tag {tag}.")
+    history_errors = audit_history("HEAD", f"refs/tags/{tag}")
+    if history_errors:
+        raise RuntimeError("History audit failed: " + ", ".join(history_errors))
 
     tb = build_local_tarball(tag)
     print(f"[build] Local release archive ready: {tb} ({tb.stat().st_size // 1024} KB)")

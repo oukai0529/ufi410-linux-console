@@ -7,10 +7,12 @@ import os
 import sys
 import time
 
-VENV_SCRIPTS = r"D:\antigravity-workspace\410\build\tools\edl_venv\Scripts"
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VENV_SCRIPTS = os.path.join(BASE, "build", "tools", "edl_venv", "Scripts")
 os.environ["PATH"] = VENV_SCRIPTS + os.pathsep + os.environ.get("PATH", "")
 
 from adb_shell.adb_device import AdbDeviceUsb
+from usb1 import USBErrorAccess
 
 
 def reset_usb():
@@ -45,7 +47,11 @@ def main():
         print("Usage: ufi_adb.py shell <cmd> | push <local> <remote> | pull <remote> <local>")
         sys.exit(1)
     op = sys.argv[1]
-    dev = connect()
+    try:
+        dev = connect()
+    except USBErrorAccess:
+        sys.exit("USB access is busy or denied. If adb.exe already owns this interface, "
+                 "use adb -s 0123456789 shell or SSH over 192.168.69.1.")
     try:
         if op == "shell":
             cmd = " ".join(sys.argv[2:])
