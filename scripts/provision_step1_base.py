@@ -9,13 +9,13 @@ M5 Step 1 Provisioning over WinUSB ADB (18d1:d001):
   5. Remove vendor auto-dial modem.nmconnection (roaming protection!), enable SSH + key
   6. Expand ext4 rootfs, set hostname & timezone, sync & reboot!
 """
-import hashlib
+from pathlib import Path
 import os
 import subprocess
 import sys
 import time
 
-BASE = r"D:\antigravity-workspace\410"
+BASE = str(Path(__file__).resolve().parents[1])
 VENV_SCRIPTS = os.path.join(BASE, "build", "tools", "edl_venv", "Scripts")
 os.environ["PATH"] = VENV_SCRIPTS + os.pathsep + os.environ.get("PATH", "")
 
@@ -28,70 +28,7 @@ KEY_DIR = os.path.join(BASE, "build", "keys")
 KEY_PRIV = os.path.join(KEY_DIR, "ufi_ed25519")
 KEY_PUB = KEY_PRIV + ".pub"
 
-USB_GADGET_SCRIPT = r"""#!/bin/sh
-CONFIGFS=/sys/kernel/config/usb_gadget/g1
-
-setup() {
-    [ -d "$CONFIGFS" ] && gc -c 2>/dev/null || true
-
-    gc -a rndis
-    sleep 1
-    gc -a ffs
-    mkdir -p /dev/usb-ffs/adb
-    mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb
-
-    # Use Linux Multifunction Composite VID:PID (1d6b:0104) with IAD + MS OS RNDIS descriptors
-    # Avoids Windows Android SingleAdbInterface collision on 18d1:d001
-    echo 0x1d6b > "$CONFIGFS/idVendor"
-    echo 0x0104 > "$CONFIGFS/idProduct"
-    echo 0xEF > "$CONFIGFS/bDeviceClass"
-    echo 0x02 > "$CONFIGFS/bDeviceSubClass"
-    echo 0x01 > "$CONFIGFS/bDeviceProtocol"
-
-    mkdir -p "$CONFIGFS/strings/0x409"
-    echo "UFI103S-410" > "$CONFIGFS/strings/0x409/manufacturer"
-    echo "UFI-410 Linux Modem" > "$CONFIGFS/strings/0x409/product"
-    echo "0123456789" > "$CONFIGFS/strings/0x409/serialnumber"
-
-    echo 1 > "$CONFIGFS/os_desc/use"
-    echo 0xcd > "$CONFIGFS/os_desc/b_vendor_code"
-    echo "MSFT100" > "$CONFIGFS/os_desc/qw_sign"
-    for rdir in "$CONFIGFS"/functions/rndis.*; do
-        echo "02:00:c2:a7:5c:18" > "$rdir/host_addr" 2>/dev/null || true
-        echo "02:00:c2:a7:5c:19" > "$rdir/dev_addr" 2>/dev/null || true
-        if [ -d "$rdir/os_desc/interface.rndis" ]; then
-            echo "RNDIS" > "$rdir/os_desc/interface.rndis/compatible_id"
-            echo "5162001" > "$rdir/os_desc/interface.rndis/sub_compatible_id"
-        fi
-    done
-
-    pgrep -x adbd >/dev/null || adbd -D &
-    sleep 1
-
-    gc -e
-
-    # Bring up fixed USB management IP 192.168.69.1/24
-    sleep 1
-    if ip link show usb0 >/dev/null 2>&1; then
-        nmcli dev set usb0 managed no 2>/dev/null || true
-        ip link set usb0 up
-        ip addr flush dev usb0 2>/dev/null || true
-        ip addr add 192.168.69.1/24 dev usb0 2>/dev/null || true
-    fi
-}
-
-reset() {
-    if [ -d "$CONFIGFS" ]; then
-        gc -c 2>/dev/null || true
-    fi
-}
-
-case "$1" in
-    reset) reset ;;
-    setup) setup ;;
-    *) ;;
-esac
-"""
+USB_GADGET_SCRIPT = Path(__file__).with_name("linux-usb-gadget").read_text(encoding="utf-8")
 
 DNSMASQ_USB_CONF = """bind-dynamic
 dhcp-authoritative

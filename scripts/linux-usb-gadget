@@ -1,0 +1,90 @@
+#!/bin/sh
+CONFIGFS=/sys/kernel/config/usb_gadget/g1
+
+setup() {
+    if [ -d "$CONFIGFS" ]; then gc -c || return 1; fi
+    # A service restart can leave the previous FunctionFS instance mounted.
+    if mountpoint -q /dev/usb-ffs/adb && ! pgrep -x adbd >/dev/null; then
+        umount /dev/usb-ffs/adb || return 1
+    fi
+
+    gc -a rndis || return 1
+    gc -d || return 1
+    # gc links the function immediately. Linux rejects MAC changes with EBUSY
+    # while linked. Reattach it before adding ADB so the interface order stays fixed.
+    for link in "$CONFIGFS"/configs/*/rndis.*; do
+        [ -L "$link" ] || continue
+        rdir=$(readlink -f "$link") || return 1
+        case "$rdir" in "$CONFIGFS"/functions/rndis.*) ;; *) return 1 ;; esac
+        controller=$(cat "$CONFIGFS/UDC") || return 1
+        [ -z "$controller" ] || return 1
+        unlink "$link" || return 1
+        if ! echo "02:00:c2:a7:5c:18" > "$rdir/host_addr" ||
+           ! echo "02:00:c2:a7:5c:19" > "$rdir/dev_addr"; then
+            echo "WARN: using dynamic USB MAC addresses" >&2
+        fi
+        ln -s "$rdir" "$link" || return 1
+    done
+    sleep 1
+    gc -a ffs || return 1
+    mkdir -p /dev/usb-ffs/adb
+    mountpoint -q /dev/usb-ffs/adb || mount -t functionfs adb /dev/usb-ffs/adb || return 1
+
+    # Use Linux Multifunction Composite VID:PID (1d6b:0104) with IAD + MS OS RNDIS descriptors
+    # Avoids Windows Android SingleAdbInterface collision on 18d1:d001
+    echo 0x1d6b > "$CONFIGFS/idVendor"
+    echo 0x0104 > "$CONFIGFS/idProduct"
+    echo 0xEF > "$CONFIGFS/bDeviceClass"
+    echo 0x02 > "$CONFIGFS/bDeviceSubClass"
+    echo 0x01 > "$CONFIGFS/bDeviceProtocol"
+
+    mkdir -p "$CONFIGFS/strings/0x409"
+    echo "UFI103S-410" > "$CONFIGFS/strings/0x409/manufacturer"
+    echo "UFI-410 Linux Modem" > "$CONFIGFS/strings/0x409/product"
+    echo "0123456789" > "$CONFIGFS/strings/0x409/serialnumber"
+
+    echo 1 > "$CONFIGFS/os_desc/use"
+    echo 0xcd > "$CONFIGFS/os_desc/b_vendor_code"
+    echo "MSFT100" > "$CONFIGFS/os_desc/qw_sign"
+    for rdir in "$CONFIGFS"/functions/rndis.*; do
+        if [ -d "$rdir/os_desc/interface.rndis" ]; then
+            echo "RNDIS" > "$rdir/os_desc/interface.rndis/compatible_id"
+            echo "5162001" > "$rdir/os_desc/interface.rndis/sub_compatible_id"
+        fi
+    done
+
+    if ! pgrep -x adbd >/dev/null; then adbd -D & fi
+    # Wait for adbd to write its endpoints before attaching the composite device.
+    for attempt in 1 2 3 4 5; do
+        [ -e /dev/usb-ffs/adb/ep1 ] && break
+        sleep 1
+    done
+    gc -e || return 1
+    [ -n "$(cat "$CONFIGFS/UDC")" ] || return 1
+
+    # Bring up fixed USB management IP 192.168.69.1/24
+    sleep 1
+    if ip link show usb0 >/dev/null 2>&1; then
+        nmcli dev set usb0 managed no 2>/dev/null || true
+        # Debian's 99-default.link can replace the kernel-assigned device MAC.
+        if [ "$(cat /sys/class/net/usb0/address)" != "02:00:c2:a7:5c:19" ]; then
+            ip link set dev usb0 down || return 1
+            ip link set dev usb0 address 02:00:c2:a7:5c:19 || echo "WARN: usb0 MAC changed by host policy" >&2
+        fi
+        ip link set usb0 up
+        ip addr flush dev usb0 2>/dev/null || true
+        ip addr add 192.168.69.1/24 dev usb0 2>/dev/null || true
+    fi
+}
+
+reset() {
+    if [ -d "$CONFIGFS" ]; then
+        gc -c 2>/dev/null || true
+    fi
+}
+
+case "$1" in
+    reset) reset ;;
+    setup) setup ;;
+    *) ;;
+esac

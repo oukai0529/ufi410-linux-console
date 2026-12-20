@@ -144,6 +144,57 @@ class BootTests(unittest.TestCase):
         self.run_script("ufi-sim-mux.sh")
         self.assertEqual((pin / "direction").read_text().strip(), "high")
 
+    def test_usb_restart_sets_addresses_before_adding_adb(self):
+        code = (ROOT.parent / "scripts/linux-usb-gadget").read_text(encoding="utf-8")
+        # Represent the configfs link by a marker file, including on Windows
+        # where regular accounts often cannot create symlinks.
+        code = code.replace('[ -L "$link" ]', '[ -f "$link" ]')
+        for directory in ("sys", "dev"):
+            code = code.replace(f"/{directory}/", f"./{directory}/")
+        setup = r"""
+set -eu
+mkdir -p ./dev/usb-ffs/adb ./sys/class/net/usb0
+echo dynamic > ./sys/class/net/usb0/address
+mountpoint() { [[ -f ./dev/usb-ffs/adb/mounted ]]; }
+umount() { rm ./dev/usb-ffs/adb/mounted; }
+mount() { touch ./dev/usb-ffs/adb/mounted ./dev/usb-ffs/adb/ep1; }
+adbd() { :; }
+gc() {
+    echo "gc $*" >> calls
+    case "$*" in
+        '-a rndis')
+            target=$CONFIGFS/functions/rndis.rndis.1
+            marker=$CONFIGFS/configs/c1.1/rndis.1
+            mkdir -p "$target/os_desc/interface.rndis" "$CONFIGFS/configs/c1.1" "$CONFIGFS/os_desc"
+            touch "$marker"
+            echo bound > "$CONFIGFS/UDC" ;;
+        '-d') echo > "$CONFIGFS/UDC" ;;
+        '-a ffs') [[ -f "$marker" && -f "$target/host_addr" ]] ;;
+        '-e') echo bound > "$CONFIGFS/UDC" ;;
+    esac
+}
+readlink() { echo "$target"; }
+unlink() { [[ ! -s "$target/dev_addr" ]] && rm "$1"; }
+ln() {
+    [[ "$2" == "$target" && ! -e "$marker" ]] || return 1
+    [[ $(cat "$target/host_addr") == '02:00:c2:a7:5c:18' ]] || return 1
+    [[ $(cat "$target/dev_addr") == '02:00:c2:a7:5c:19' ]] || return 1
+    touch "$marker"
+}
+ip() { echo "ip $*" >> calls; }
+touch ./dev/usb-ffs/adb/mounted
+"""
+        proc = subprocess.run(
+            [BASH, "--noprofile", "--norc", "-s", "--", "setup"],
+            input=STUBS + setup + code, encoding="utf-8", cwd=self.work,
+            capture_output=True, timeout=15,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        calls = (self.work / "calls").read_text().splitlines()
+        self.assertEqual([s for s in calls if s.startswith("gc ")],
+                         ["gc -a rndis", "gc -d", "gc -a ffs", "gc -e"])
+        self.assertIn("ip link set dev usb0 address 02:00:c2:a7:5c:19", calls)
+
 
 if __name__ == "__main__":
     unittest.main()
