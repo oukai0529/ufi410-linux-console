@@ -141,10 +141,13 @@
 
 ---
 
-## 6. 断点续传状态（GitHub 开源发布）
+## 6. 开源仓库与自动化发版状态（v1.0.0 已正式上线 ✅）
 
-> **给后续接手 Agent（Codex 等）的精确指令**：
-> - 若需继续发布至 GitHub：当前所有公开代码、文档、`scripts/release.py` 与 `.github/workflows/release.yml` 已就绪并通过零泄密扫描。
-> - 公开仓库目标：`https://github.com/oukai0529/ufi410-linux-console`（新建公开仓库）。
-> - **严禁推送本地 `master` 分支**（含早期 M0–M6 个人测试记录）；只推送全新脱敏孤儿分支 **`main`** 与标签 **`v1.0.0`**（运行 `python scripts/release.py v1.0.0 --push`）。
-> - GitHub PAT Token（含 `repo` + `workflow` 权限）仅保存在本地未追踪文件 `build/keys/github_repo_token.txt`（已被 `.gitignore` 忽略）。
+> **给后续接手 Agent（Codex / Claude Code / Antigravity）的无缝交接指南**：
+> - **公开 GitHub 仓库**：`https://github.com/oukai0529/ufi410-linux-console`（默认干净公开分支 **`main`**，已配置 10 个 Topics 标签）
+> - **首个正式发行版**：`https://github.com/oukai0529/ufi410-linux-console/releases/tag/v1.0.0`（GitHub Actions `#50610205233` 绿灯通过，自动挂载 `ufi-manager-v1.0.0.tar.gz` 与 `SHA256SUMS.txt`）
+> - **严禁推送本地旧 `master` 分支**（保留为私有历史参考）；日常开发与发布请始终保持在 **`main`** 分支！
+> - **如何一键发布 `v1.1.0` / `v1.0.1` 新版本到 GitHub**：
+>   1. 确认当前在 `main` 分支，改完代码并先用 `python scripts/deploy_ufi_manager.py` 部署到 410 棒子实测通过；
+>   2. 运行：`python scripts/release.py --bump minor --notes "版本更新摘要" --push`（`--bump patch` 升小版本、`--bump minor` 升 `1.1.0`）；
+>   3. 脚本会自动读取本地未追踪的 `build/keys/github_repo_token.txt`（仅本地留存，已被 `.gitignore` 忽略），执行全量防泄密体检、更新 `VERSION` 与 `CHANGELOG.md`、提交打 tag 并推送 GitHub，GitHub Actions 会自动在 ~15 秒内打包并发布新的正式 Release。
