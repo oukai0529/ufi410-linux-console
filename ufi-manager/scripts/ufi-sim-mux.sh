@@ -18,18 +18,24 @@ for offset in 0 1 2 3; do
 done
 
 set_gpio() {
-    local g="$1"
-    local v="$2"
-    if [ -d "/sys/class/gpio/gpio${g}" ]; then
-        echo out > "/sys/class/gpio/gpio${g}/direction" 2>/dev/null || true
-        echo "$v" > "/sys/class/gpio/gpio${g}/value" 2>/dev/null || true
+    local pin="/sys/class/gpio/gpio$1" value="$2" level=low
+    [ -d "$pin" ] || return 1
+    # Writing "out" drives the line low, even on an already selected SIM.
+    # Select the initial level atomically and leave an active mux undisturbed.
+    if [ "$(cat "$pin/direction")" = out ]; then
+        if [ "$(cat "$pin/value")" != "$value" ]; then
+            echo "$value" > "$pin/value"
+        fi
+    else
+        if [ "$value" = 1 ]; then level=high; fi
+        echo "$level" > "$pin/direction"
     fi
 }
 
-set_gpio 512 0
-set_gpio 513 0
-set_gpio 514 1
-set_gpio 515 0
+set_gpio 512 0 && set_gpio 513 0 && set_gpio 514 1 && set_gpio 515 0 || {
+    echo "Failed to select the external SIM slot" >&2
+    exit 1
+}
 
 # Load MPSS remoteproc driver now that the physical SIM slot is electrically connected
 modprobe qcom-q6v5-mss 2>/dev/null || true

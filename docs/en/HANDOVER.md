@@ -45,7 +45,13 @@
 
 ---
 
-## 4. Completed Milestones (M0–M12.1)
+## 4. Milestones (M0–M12.1 and maintenance)
+
+### 2026-12-21 boot investigation
+
+- During the prolonged pale blue LED state, Debian and USB networking were up. ext4 replayed its journal and reported zero errors. Read-only SQLite integrity and foreign key checks passed. No firmware or disk image was restored.
+- Network setup waited synchronously for AdGuard Home, which was ordered after network setup. The console started at 352 s after manual intervention. Next steps are to remove the dependency loop and test a full reboot.
+- The external SIM also reported intermittent `no-atr-received` and `possibly-removed` errors. Registration recovered after cycling slot power. `ufi-sim-mux.sh` now selects the initial GPIO level directly and skips pins already in position. Writing `out` could pulse GPIO 514 low. Slot 1 stayed `present/ready` across two repeated applications on hardware. An unused second slot may report a separate error.
 
 - **M0–M7**: Win11 HVCI driver repair, EFS/aboot extraction, 9008 Debian 12 flashing, RNDIS/SSH/lpac/Avahi provisioning, core `UFI-Manager`, eUICC switching, roaming hard-lock, two-way SMS, and multi-SMTP forwarding.
 - **M8**: TSENS 5-sensor thermal governor, 24/7 MPSS hot-recovery, eMMC wear protection, NITZ+NTP+HTTP clock recovery, LTE band locking, USSD, Web Root Shell, `/opt/ufi-automations` framework, and unified Shadcn UI / Vercel Geist responsive SPA with astronomical sunrise/sunset theme switching.

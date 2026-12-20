@@ -65,7 +65,13 @@
 
 ---
 
-## 4. 里程碑进度（M0–M11 全部完成 ✅）
+## 4. 里程碑进度（M0–M12.1 及后续维护）
+
+### 2026-12-21 启动故障排查
+
+- 通电后长时间蓝白灯时，Debian 和 USB 网卡可用。ext4 已回放日志，错误计数为 0，SQLite 只读完整性和外键检查通过。没有重刷或还原原机镜像。
+- 已确认网络初始化同步等待排在它之后的 AdGuard Home，管理台也被阻塞。临时解除等待后，开机第 352 秒才进入管理台。下一步修复启动依赖并验证整机重启。
+- 另见外置卡槽偶发 `no-atr-received` 和 `possibly-removed`。卡槽重新供电后恢复驻网。`ufi-sim-mux.sh` 现按目标电平初始化 GPIO，重复执行时跳过已就位的引脚，避免写 `out` 将 GPIO 514 短暂拉低。真机重复执行两次，Slot 1 仍为 `present/ready`。第二个槽未接卡时可单独报错，不能据此复位第一个槽。
 
 - [x] **M0–M4**：资料研读、Win11 HVCI 兼容驱动修复、提取原机 EFS + MPSS `aboot`、9008 Firehose 直刷 Debian 12 + SHA-256 校验通过。
 - [x] **M5 & M7**：基带固件、USB RNDIS+ADB 复合设备、SSH、`lpac v2.3.0`（隔离 `libqmi 1.36`）、`avahi-daemon` 及自研全功能 `UFI-Manager` 部署上线。
