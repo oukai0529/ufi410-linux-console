@@ -1,0 +1,19 @@
+[Unit]
+Description=UFI-410 User Automation Service (%i)
+After=network-online.target ufi-manager.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ufi-automations/services/%i
+ExecStart=/opt/ufi-automations/services/%i/run.sh
+Restart=on-failure
+RestartSec=10
+Nice=10
+CPUQuota=60%
+MemoryMax=96M
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

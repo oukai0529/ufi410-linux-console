@@ -1,0 +1,13 @@
+[Unit]
+Description=UFI-Manager Boot Network & ZRAM Initializer
+After=NetworkManager.service linux-adbd-utils.service
+Before=ufi-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+KillMode=none
+ExecStart=/usr/local/sbin/ufi-boot-init.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""
+ufi-cli: Local CLI bridge for automation scripts & AI Agents on UFI103S-410.
+Usage:
+  ufi-cli status
+  ufi-cli sms-list [limit]
+  ufi-cli send-sms <number> <text>
+  ufi-cli push <title> <body>
+"""
+import json
+import os
+import sqlite3
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, "/opt/ufi-manager")
+from db import Database  # noqa: E402
+
+
+def _local_token(db: Database) -> str:
+    user = db.get_setting("web_username", "admin")
+    return db.create_session(user, ttl_seconds=120)
+
+
+def _api_call(db: Database, method: str, path: str, body: dict | None = None) -> dict:
+    tok = _local_token(db)
+    try:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(
+            f"http://127.0.0.1{path}",
+            data=data,
+            method=method,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {tok}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
+    finally:
+        db.delete_session(tok)
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        sys.exit(0)
+
+    cmd = sys.argv[1]
+    db = Database()
+
+    if cmd == "status":
+        res = _api_call(db, "GET", "/api/dashboard")
+        print(json.dumps(res.get("data", res), ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "sms-list":
+        lim = int(sys.argv[2]) if len(sys.argv) >= 3 else 20
+        with db.conn() as c:
+            rows = [
+                dict(r)
+                for r in c.execute("SELECT * FROM sms_messages ORDER BY id DESC LIMIT ?", (lim,)).fetchall()
+            ]
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return
+
+    if cmd == "send-sms":
+        if len(sys.argv) < 4:
+            print("Usage: ufi-cli send-sms <number> <text>", file=sys.stderr)
+            sys.exit(1)
+        res = _api_call(db, "POST", "/api/sms/send", {"number": sys.argv[2], "text": " ".join(sys.argv[3:])})
+        print(json.dumps(res, ensure_ascii=False))
+        sys.exit(0 if res.get("ok") else 1)
+
+    if cmd == "push":
+        if len(sys.argv) < 4:
+            print("Usage: ufi-cli push <title> <body>", file=sys.stderr)
+            sys.exit(1)
+        title = sys.argv[2]
+        body = " ".join(sys.argv[3:])
+        now = time.time()
+        enq = 0
+        with db.conn() as c:
+            chans = c.execute("SELECT id FROM forward_channels WHERE enabled=1").fetchall()
+            for r in chans:
+                cur = c.execute(
+                    """INSERT INTO forward_queue
+                    (event_type, event_ref_id, channel_id, title, body, payload_json, status, attempts, max_attempts, next_retry_at, created_at)
+                    VALUES('custom_auto', 0, ?, ?, ?, '{}', 'pending', 0, 12, ?, ?)""",
+                    (r["id"], title, body, now, now),
+                )
+                db.track_uncalibrated("forward_queue", cur.lastrowid)
+                enq += 1
+        print(json.dumps({"ok": True, "enqueued_channels": enq}, ensure_ascii=False))
+        return
+
+    print(f"Unknown command: {cmd}", file=sys.stderr)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

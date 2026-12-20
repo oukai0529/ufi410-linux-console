@@ -1,0 +1,150 @@
+# UFI103S_V02 (MSM8916 / Qualcomm 410) 全功能 Linux 随身 WiFi & 短信/eUICC 管理平台 — 交接与进度文档
+
+> **用途**：本文件由 Agent 随每个小节点强制同步更新并 `git commit`。若发生断电、断网、额度耗尽或更换 Agent（如 Codex / Claude Code / 其他 AI），新接手的 Agent 只需阅读本文件、[AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) 与 `git log`，即可无缝衔接全部上下文、硬件状态、接口规范、已踩内核坑与后续自动化扩展。
+
+---
+
+## 1. 硬件与原始资料档案
+
+| 项目 | 详情 |
+|---|---|
+| 主板型号 | `UFI103S_V02`（内部电路兼容 `thwc,ufi001c`，外观标 `LTE无线数据终端 USB Dongle Wifi`） |
+| SoC / 架构 | Qualcomm Snapdragon 410 (`MSM8916`)，4× Cortex-A53 `aarch64`（可选频率 `200/400/800/1000 MHz`，调度器 `powersave/schedutil/performance`） |
+| 片上温度传感 | 内核未编译 `qcom_tsens`，但已在 `system_ctl.py` 通过只读映射 QFPROM 非安全校准区 (`0x0005c000+0xD0..0xD7,0xEF`) 与 TSENS 状态寄存器 (`0x004a9030`) 实现 **5 路片上核心（CPU0-1 / CPU2-3 / GPU / Modem0 / Modem1）0.1°C 精度实时硬件测温** |
+| 内存 / 存储 | `512 MB` RAM（MPSS 基带开启后内核可用 `372.7 MB` + LZ4 ZRAM `256 MB`，常驻仅占 `~112 MB`）/ `4 GB` eMMC（已扩容 `rootfs` 至 `3.3 GB`，已挂载 `noatime,commit=60` + 纯内存 `journald`，剩余 **`~2,485 MB`**） |
+| 基带固件与 IMEI | 原机 EFS 已从本地备份无损恢复；58 个 `/lib/firmware` 基带文件已写入；固件版本 `UFI103_CT 20220801`；原机合法 TAC 唯一 IMEI（已脱敏，机内实时读取） |
+| 实测射频频段 | 电信定制射频前端，硬件支持 LTE FDD **`B1 (2100) / B3 (1800) / B5 (850)`** + WCDMA `B1/B2/B5/B8` + GSM `850/900/1800/1900`（无硬件 TDD B38–41 滤波器，单主天线 `1x1 SISO`，无 VoLTE/IMS 固件） |
+| WiFi | 单频 `2.4 GHz`（`WCN3620` / `wcn36xx`，MAC `02:00:c2:a7:5c:17`）。主线 Linux 6.4 单射频不支持 AP+STA 并发，采用**智能 STA + 16s 自动 AP 回退 + Reset 键 2 秒强开热点** |
+| SIM 卡槽 | 标准大 SIM 卡槽（由 GPIO `512=0, 513=0, 514=1, 515=0` 硬件模拟开关切换至外置物理卡槽） |
+| 供电 / 特性 | USB `5V 1A`（建议配正规品牌 5V 1A/2A USB-A 充电头）无电池（断电丢 RTC 时间，已内置 NTP + HTTP Date 双通道自动校时与早期 `1970` 时间戳回溯修正）；正面 Reset 针孔键映射到 `/dev/input/event0` |
+| 原始全盘黄金备份 | 本地备份（未纳入公开仓库，含完整原机 GPT、使能 MPSS 的 `aboot.bin` 及原机 EFS `modemst1/modemst2/fsg`） |
+| 已刷入系统 | **Debian 12 Bookworm**（Linux `6.4.0-rc4-jsbsbxjxh66-compile+` `aarch64`，OpenStick 14 分区布局，`aboot` 为 `123.bin` MPSS 使能版 `lk2nd`） |
+| 实体 eUICC 白卡 | 标准 GSMA SGP.22 v2.2.2（Eastcompeace / ECP，支持网页端通过 `lpac v2.3.0` + QMI UIM 一键读取与切换 Profile） |
+
+---
+
+## 2. 访问凭据与网络信息（全部实测在线）
+
+| 服务 | 地址 / 端口 | 账号 / 密码 / 备注 | 当前状态 |
+|---|---|---|---|
+| **WiFi 管理热点 (AP)** | SSID: **`UFI-410-Manager`**<br>IP: **`http://192.168.68.1`** / **`http://ufi.local`** | 热点密码：**`ufi12345678`**（WPA2-CCMP, Ch 11, 20 dBm, Short-GI） | **在线（冷重启 ~27s 自启）** |
+| **USB RNDIS 网卡** | **`http://192.168.69.1`**（固定设备端 MAC `02:00:c2:a7:5c:19`、主机端 MAC `02:00:c2:a7:5c:18` 固定分配 `192.168.69.10`，**不下发默认网关，不抢电脑上网**） | 免驱即插即用（VID `1d6b` / PID `0104` IAD + MS OS RNDIS + ADB） | **在线** |
+| **Web 管理台 (`UFI-Manager`)** | `http://192.168.68.1` / `http://192.168.69.1` / `http://ufi.local` | 默认账号 **`admin`** / 密码 **`admin123`**（含网页端 Root 命令行终端与远程 API） | **在线（`ufi-manager.service`）** |
+| **SSH 底层登录** | `ssh root@192.168.69.1` 或局域网 `ssh root@ufi.local`（脚本 `scripts/usb_ssh.ps1`） | 密码 **`ufi410root`**；免密私钥 `build/keys/ufi_ed25519` | **在线（`ssh.service`）** |
+| **原生 WinUSB ADB** | `build/tools/edl_venv/Scripts/python.exe scripts/ufi_adb.py shell "..."`（序列号 **`0123456789`**） | 绕过一切主机防火墙/TUN 代理直连 USB 底层 shell & push/pull | **在线** |
+| **mDNS 本地域名** | `http://ufi.local`（`avahi-daemon`，`host-name=ufi`） | 接入上级 WiFi 后同一局域网免查 IP 直接访问 | **在线（`avahi-daemon`）** |
+
+> **保密约定**：机内 `/var/lib/ufi-manager/ufi.db` 与 NetworkManager 已保存用户的真实多邮箱 SMTP 转发通道及常用上级 WiFi 凭据；所有敏感密码与个人隐私仅存于棒子本地数据库，**严禁写入任何纳入 Git 的源码或文档**。
+
+---
+
+## 3. 实测避坑清单与深层内核发现（接手 Agent 必读！严禁回退！）
+
+1. **⚠️ 硬件禁令 #1 — 绝不可触碰 `/sys/class/leds/mmc0::/*`**：在此 MSM8916 Linux 6.4 内核中读写 `mmc0::` 伪 LED 触发器会引发**瞬间内核 Panic 重启**。`apply_led_mode()`、网页终端 `exec_shell_command()` 与 `manage_file_sync()` 均已内置拦截。
+2. **⚠️ 硬件禁令 #2 — 绝不可读取 QFPROM 安全行 (`0x0005c000+0x00..0xBF`) 或扫描 `/sys/kernel/debug/regmap/0-00/registers`**：
+   - `0x0005c000` 前 `0xC0` 字节受高通 TrustZone XPU 硬件防火墙保护，越界读取会触发 **TrustZone XPU 安全违规瞬时硬件复位**！读取 TSENS 双点温度校准值时，**只能按字节精准切片 `0xD0..0xD7`（8 字节）与 `0xEF`（1 字节）**（已在 `system_ctl.py:_load_msm8916_tsens_calib()` 严格固化并实测稳定）。
+   - 同理禁止全量读取 `/sys/kernel/debug/regmap/0-00/registers`（会遍历 PM8916 全部 65536 个 SPMI 寄存器并触碰 PON/WDOG 寄存器）。
+3. **⚠️ 24/7 稳定性关键修复 — Linux 6.4 `rpmsg` `wwan0qmi0` 端口掉线热恢复 (`ufi-modem-recover.sh` + 看门狗)**：
+   - 长时间驻网遇到基站下发 `[cm] emm-detached` 并重启 `ModemManager` 时，Linux 6.4 `rpmsg` 偶发 `wwan wwan0: port wwan0qmi0 disconnected`，导致 `ModemManager` 报 `No modems were found`。
+   - 已开发并真机验证免重启热恢复脚本 `/usr/local/sbin/ufi-modem-recover.sh`（按序停 `ModemManager`/`rmtfs` → 对 `4080000.remoteproc` 执行 `stop`/`start` → 重设 SIM MUX GPIO → 拉起 `rmtfs` 与 `ufi-modem-ready.sh` → 启动 `ModemManager`），10 秒内无损恢复 `/dev/wwan0qmi0` 与驻网。`app.py` 后台看门狗每 5 秒巡检，连续 20 秒异常即自动热恢复并在移动数据开启时自动重拨。
+4. **⚠️ USB RNDIS 随机 MAC 耗尽 DHCP 地址池修复**：
+   - 默认 configfs RNDIS 每次重启随机生成 `host_addr`，配合持久化 `/var/lib/misc/dnsmasq.leases` 在多次重启后会耗尽 DHCP 池（`DHCPDISCOVER(usb0) no address available`）并导致 Win11 反复弹窗识别为新网络。
+   - 已在 `/usr/sbin/linux-usb-gadget` 与 `provision_step1_base.py` 固定 `host_addr=02:00:c2:a7:5c:18` / `dev_addr=02:00:c2:a7:5c:19`，并将 `dnsmasq` 租约迁入内存 `/tmp/dnsmasq.leases` + 扩容 `192.168.69.10~240`。
+5. **⚠️ `UFI103S_V02` 外置卡槽 SIM MUX GPIO + `DMS online` & UIM 掉卡冷启动握手**：
+   - `ufi-sim-mux.service` 开机拉高 `gpio514=1`（`512=0,513=0,514=1,515=0`）切至外置卡槽，并彻底 `mask` 冲突的 `openstick-sim-changer.service`。
+   - `ufi-modem-ready.service`、`ufi-modem-recover.sh` 与 `modem_ctl.py` 均已覆盖冷启动或基带重启后 UIM Slot 1 偶发锁死在 `no-atr-received (3)` 或 `possibly-removed (6)` 的问题（自动执行至多 2 轮 SIM MUX 重设 + `uim-sim-power-off/on=1` 复位并 `systemctl reset-failed ModemManager`）；拨号时自动同步 `--3gpp-set-initial-eps-bearer-settings` 消除电信版出厂默认 `ctlte` 初始承载冲突。
+6. **⚠️ `wcn36xx` 无线与 4G 上下行非对称速率成因与优化结论**：
+   - 已永久关闭 `wcn36xx` BMPS 省电、迁至 `Ch 11` + `SHORT-GI-20`、开启 4 核 `RPS/XPS`、4MB TCP 窗口、`txqueuelen=150` 及 `iptables mangle` 下行 `DSCP/TOS -> TID 0` 归一化（防止运营商下行 QoS DSCP 触发 `wcn36xx` 多 TID BA 队列停顿），实测手机无线上传达 **`30.2 Mbps`**，`wwan0` 直连及内核 NAT 转发下行达 **`16.3 ~ 21.7 Mbps`**。
+   - 宿舍晚高峰出现“上行 30Mbps、下行 1~3Mbps”由两层硬件客观因素叠加：① 本机为电信定制射频（仅 FDD `B1/B3/B5` + 单天线 `1x1 SISO` 无副天线分集与 CA，无移动大容量 TDD `B38–41`），宿舍区的 `B1/B5` 实测归属中国电信 (`46011`)，移动卡只能驻留唯一的 `FDD B3`——FDD 上下行频谱独立（各 20MHz），晚高峰宿舍下行频谱拥塞而上行频谱空载；② 主线开源 `wcn36xx` 驱动的 WiFi 发送路径受固件速率控制与 DXE 中断批处理限制，无线下行上限低于无线上行。已在 Web 界面提供 **LTE B1/B3/B5 锁频功能**，换插电信/联通/港卡时可一键切至空载的 `B1` 或穿墙 `B5`。
+7. **⚠️ 闪存免磨损、前端防旧缓存机制与宿主机 FlClash 代理提醒**：
+   - 根分区已启用 `noatime,commit=60`、`journald` 纯内存 `Storage=volatile (12MB)`、`/tmp` `tmpfs (64MB)` 及每小时 SQLite 定量裁剪 + `wal_checkpoint(TRUNCATE)`。
+   - **三层防浏览器旧缓存混载**：`scripts/deploy_ufi_manager.py` 在打包 `tarfile.TarInfo` 时强制写入当前 `mtime`（杜绝 `1970-01-01` 导致 `aiohttp` 对 F5 返回 `304 Not Modified` 混载旧 CSS/JS/HTML）；`app.py` 对 `/` 与 `/static/*` 注入 `Cache-Control: no-cache, no-store, must-revalidate`；`index.html` 带静态资源版本号并内联关键 SVG 尺寸防护样式。
+   - 宿主机运行 FlClash TUN 时，在宿主机命令行访问 `192.168.69.1` 务必加 `--noproxy '*'`（或直接使用无视一切网络栈的 `ufi_adb.py`）。
+
+---
+
+## 4. 里程碑进度（M0–M11 全部完成 ✅）
+
+- [x] **M0–M4**：资料研读、Win11 HVCI 兼容驱动修复、提取原机 EFS + MPSS `aboot`、9008 Firehose 直刷 Debian 12 + SHA-256 校验通过。
+- [x] **M5 & M7**：基带固件、USB RNDIS+ADB 复合设备、SSH、`lpac v2.3.0`（隔离 `libqmi 1.36`）、`avahi-daemon` 及自研全功能 `UFI-Manager` 部署上线。
+- [x] **M6**：实体 eUICC 白卡在线切卡 + 防漫游零偷跑实测通过；国内实卡 4G 拨号、双向中文长短信、三邮箱（QQ/163/Gmail）转发、上级 WiFi 零流量转发及无 VoLTE 边界核验全部通过。
+- [x] **M8（本节点完成）**：
+  - [x] **无线与 4G 多频段实测诊断**：完成 `wwan0` 直连 vs `netns` NAT 转发 vs `wcn36xx` 收发基准实测与 `B1/B3/B5` 锁频实测，加入下行 DSCP 归一化与初始 EPS 承载 APN 自动同步。
+  - [x] **片上 TSENS 硬件测温 + 智能动态温控**：实现 QFPROM 双点校准 5 路传感器测温与 10 秒闭环动态调频（空闲 800MHz 低温护卡 / 跑流 1GHz / 高温 400MHz 断流保护）。
+  - [x] **24/7 基带看门狗 + 闪存寿命保护 + 时间戳回溯校准**：落地 `ufi-modem-recover.sh` 无重启自愈、RAM 日志免磨损、定量历史清理及 NTP+HTTP 双通道校时回填。
+  - [x] **LTE 频段锁定 + USSD (`*100#`) + 网页端 Root 命令行终端**：新增第 9 标签页 `💻 命令行终端` 及 `/api/system/exec`、`/api/system/file` 远程运维接口，补齐移动端顶部主题切换与安全边距适配。
+  - [x] **AI Agent 自动化小服务器框架**：预置 `/opt/ufi-automations` 事件钩子、`ufi-cli`、`ufi-auto@.service` 限额模板与开发文档 [AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md)。
+  - [x] **后端边界修复与稳定性回归**：修复 `db.prune_and_optimize()` 事务内 WAL 检查点锁冲突（`database table is locked`）、修复冷启动卡槽 `no-atr-received` 未自动重供电握手问题、补齐 4G 基站 NITZ 原子钟离线校时（零 WiFi 零流量可用）。
+  - [x] **Shadcn UI / Vercel Geist 单套统一响应式前端 + 天文日出日落自动主题 + 三层防缓存修复**：
+    - 彻底移除独立的移动端底栏与独立抽屉，收敛为**唯一一套 `.sidebar` 自适应 DOM**（宽屏固定左侧 `238px`、窄屏/手机 `<= 860px` 同侧栏平滑滑出抽屉），全站 100% 单色 Lucide SVG 图标、零 Emoji、零外部框架、零 `backdrop-filter` / 高开销动画。
+    - 内置 NOAA 天文太阳赤纬与时差公式实现**日出日落自动明亮/黑暗主题**（纯浏览器本地计算，零外网请求、零 GPS、零棒子 CPU 负载、不受漫游影响；采用**零周期轮询精准单次定时**，每天仅在日出/日落时刻触发一次 + 切回标签页时 `visibilitychange` 即时校核；同时声明 `color-scheme: only light`、动态 `<meta name="color-scheme">` / `<meta name="theme-color">` 与 `@media (prefers-color-scheme: dark)` 抑制安卓/三星浏览器强制深色反灰，标签页后台隐藏时暂停 8s 仪表盘轮询）。
+    - 修复 `deploy_ufi_manager.py` `TarInfo.mtime=0` (`1970-01-01`) 导致的 Edge / 手机端 F5 混载旧样式缓存问题，并加固 `possibly-removed (6)` 基带 SIM 恢复与 4G 热点联网验收（实测 `wwan0` + NAT + `dnsmasq` DNS 解析与 `204` 连通性检测全通，桌面 `1440×900` 与手机 `390×844` 零 JS 报错、零溢出验收通过）。
+- [x] **M9（本节点完成 — 全屋 DNS 去广告 & 多机场代理订阅清洗中心）**：
+  - [x] **AdGuard Home 全屋去广告 + 防污染 DNS + 本地域名 (`dns_ctl.py` / `adguardhome.service`)**：
+    - 部署原生 ARM64 **AdGuard Home v1.0.2**（`/opt/AdGuardHome/AdGuardHome`，`MemoryMax=140M`，配置 `/etc/ufi-manager/AdGuardHome.yaml`，`querylog` 纯内存 `file_enabled: false` 零闪存磨损）。
+    - 与 `dnsmasq` 零冲突协同：启用 AGH 时自动在 `dnsmasq` 写 `port=0` 仅保留 DHCP，AGH 接管 `*:53`；默认加载阿里/腾讯 DoH+DoT 加密上游防 DNS 污染、`anti-AD` 主力中文规则（`103,074` 条，实测 RSS 仅 `49~55 MB`），内置 `ufi.local/ufi.lan/ufi.home` 动态重写与自定义本地域名解析；规则刷新遇墙自动调用清洗活节点代理兜底镜像。
+    - 真机在上级 WiFi（局域网 IP `192.168.10.10`）实测：`ad.doubleclick.net` `1.5 ms` 拦截返回 `0.0.0.0`、`www.baidu.com` `1.8 ms` 加密解析、`ufi.local` `1.0 ms` 自动指向本机 IP。
+  - [x] **多机场代理订阅聚合清洗中心 + GitHub Secret Gist 云端同步 (`sub_cleaner.py`)**：
+    - 部署原生 ARM64 **Mihomo v1.19.35**（`/usr/local/bin/mihomo`），严格**按需拉起、用完即杀（待机 0 MB 内存）**，使用全局排他锁 `/tmp/ufi-heavy.lock` 与 6 槽位独立监听（`17900..17905`）避免并发冲突和 OOM，并支持 4G 蜂窝/热点模式定时任务自动静音防跑流量。
+    - 完整三阶段流水线：① 多订阅拉取 + `Subscription-Userinfo` 按量/按时余量提取 + 失效域名推送告警；② Mihomo 延迟初筛；③ 参考 FlClash / `subs-check` 检测 **Gemini（兼容 64KB CSP 头精准识别地区受限 `Gem区限` vs 解锁）**、**ChatGPT**、**Claude**、**Netflix**、**Google**、**GitHub**、**YouTube**，并结合 `my.ippure.com/v1/info` + **SQLite 36h 出口 IP 纯净度缓存**标注 `宅·优 / 机·良` 等级。
+    - 按 FlClash 双列卡片紧凑命名，输出 `🚀 节点选择` + `🤖 AI 专用` + **5 个主流 `type: fallback` 防风控粘性稳连组**（台/美/日/狮/港）+ **全地区 `type: select` 手动组** + 极简 `GEOSITE/GEOIP` 分流规则，洗完直接通过刚测通的活节点推送至私有 GitHub Secret Gist（同时开放局域网 `/sub/clean.yaml`）。
+    - 真机 4 机场全量实测通过：去重 `159` → 存活 `138` → Gemini 解锁 `40`（精准甄别出送中 `CHN` 的台湾住宅 IP 并移出稳连组）、ChatGPT `118`、Claude `117`、住宅 IP `14`、全部 `5` 稳连 + `8` 手动组生成成功，通过活节点自动推送 Secret Gist 成功，Mihomo 退出后整机仍有 **`231 MB`** 可用内存。
+  - [x] **Shadcn UI / Vercel Geist 双新标签页集成**：新增「网络增强」分组下的 `DNS 去广告` 与 `代理订阅清洗` 两大完整管理页面（全套单色 Lucide SVG，统一响应式布局）。
+- [x] **M10（本节点完成 — Bilibili 每日 65 经验 + 百度贴吧 TiebaLite 两段式全吧签到）**：
+  - [x] **每日自动签到引擎 (`checkin_ctl.py`)**：
+    - **百度贴吧两段式签到（参考 `zzc10086/TiebaLite` 4.0-dev 2026-12 源码）**：阶段 1 调用官方 `/c/f/forum/getforumlist` 读取一键签门槛等级与单批上限并执行 `/c/c/forum/msign` 批量一键签到；阶段 2 分页拉取全部关注吧（`/c/f/forum/like` + `newmoindex`）并对所有剩余未签贴吧按慢速随机抖动间隔（默认 2s）逐个调用 `/c/c/forum/sign`（`tiebaclient!!!` MD5 签名）补签并单次重试异常。
+    - **Bilibili 每日全量 65 经验（2026 WBI + `buvid3` 防风控）**：自动先查 `/x/member/web/exp/reward` 防重复，依次完成每日登录（+5）→ 动态/热门视频观看心跳（+5）→ 分享视频（+5）→ 投币 0~5 枚（+50，可配保留底线/顺带点赞/满 Lv.6 停投）+ 可选直播签到与漫画签到。
+    - **资源与调度安全**：纯 Python 零常驻内存，与代理清洗共享 `/tmp/ufi-heavy.lock` 排他锁与 4G/热点自动静音守卫，默认错峰每日 1 次（贴吧 `07:30`、B站 `07:35`），战报与 Cookie 失效自动走转发通道告警；所有 `SESSDATA` / `bili_jct` / `BDUSS` / `STOKEN` 仅存于本地数据库并自动脱敏。
+  - [x] **Shadcn UI `每日自动签到` 标签页**：支持整行粘贴浏览器 `Cookie:` 自动提取或分项填写，实时进度条、日志与历史战报一键可查。
+- [x] **M11（本节点完成 — 轻量级 AI Agent / Codex 终端 + 每日行情走势画图 & SGOV 除息监控 + AI 科技前沿简报）**：
+  - [x] **邮件引擎 HTML + 内嵌 PNG 图表升级 (`forwarder.py`)**：`deliver_sync("smtp")` 升级支持 `MIMEMultipart("related")` + `MIMEImage` CID 内嵌图片（QQ / 163 / Gmail 原生展示不拦截）并新增 `enqueue_direct()`，在保留全部原有短信/来电规则的同时让研报与行情直达已启用 SMTP 通道。
+  - [x] **纯 Python 轻量化 AI Agent (Codex 模式) + 独立 CLI (`agent_ctl.py` / `/usr/local/bin/ufi-agent`)**：
+    - 零 Node.js、待机 0 MB 内存；支持 SQLite 多服务商热切换（预置 DeepSeek 官方与 ChatGPT 中转站，支持在线 `GET /models` 拉取、随时替换任意 OpenAI 兼容 API Key）。
+    - 完整支持**模型选择 + 推理深度选择（`off / low / medium / high`）**，自动映射 DeepSeek `thinking` / `reasoning_effort` 与 OpenAI `reasoning_effort`（非推理模型自动降级兜底不报错）。
+    - 内置 5 个安全工具（`run_shell`、`read_file`、`edit_file`、`write_file`、`list_dir`），严格继承 MSM8916 硬件安全红线，修改 `/opt/ufi-automations` 下配置自动生成 Git 快照并支持一键回滚；内置 `/compact` 上下文压缩。
+    - 深度整合进 `AI Agent & 终端` 标签页（顶部三段切换：`AI Agent (Codex)` / `Raw Root Shell` / `AI 模型与 API 密钥`），同时支持 SSH 下直接运行 `ufi-agent "自然语言指令"`。
+  - [x] **每日行情纯代码矢量 SVG 曲线 + 可扩展价格提醒 + SGOV 月度除息监控 (`market_ctl.py`)**：
+    - 监控配置抽离为面向 AI Agent 友好的标准 JSON `/opt/ufi-automations/config/market_watch.json`（默认追踪 `QQQM`、`SPYM`、`BTC-USD`、`ETH-USD` 近 90 日日线 + `SGOV` 月度除息倒计时，预留 `below/above/pct_drop/pct_rise` 价格报警与自定义 `dividend_watch` 接口）。
+    - 采用国内直连零限流多源链路：**美股/ETF 主用新浪美股日 K 接口、加密货币主用 Binance Vision 公开日 K 接口**（实测直连零 429，Yahoo + 瞬时 Mihomo 代理作后备）。
+    - **零图片零开销纯代码渲染**：彻底移除 Pillow 光栅图与磁盘 PNG 写入（0 MB 额外内存、0 KB 闪存图片写入）；网页端采用纯代码交互式矢量 SVG（无限清晰度、自动适配明亮/黑暗主题、支持 `7天/30天/90天` 切换与悬停/触控十字线查价）；邮件端采用 100% 兼容 QQ/163/Gmail 的纯 HTML/CSS 精密柱顶走势图（零附件），默认每日 `08:10` 推送、每 30 分钟静默轮询报警。
+  - [x] **AI 服务商「仅大陆直连」保护 (`direct_only`) 与 FastAIToken 接入**：为 `ai_providers` 增加 `direct_only` 字段（自动识别 `fastaitoken.com`、`deepseek.com` 等仅大陆可访问端点，永不误走海外 Mihomo 代理），实测 `fastaitoken.com` 13 个 GPT 模型（含 `gpt-6.3-astra`、`gpt-6.2-sol`、`gpt-5.5`、`codex-auto-review`）拉取与推理+工具调用全通。
+  - [x] **机身三色 RGB LED 智能 7 色状态指示引擎 (`system_ctl.py` / `app.py`)**：
+    - 经从原厂安卓 `02root.bin`、`boot_123_ref.img` 与 `Immortal_UFI103S` 三份设备树交叉核验：`UFI103S_V02` 的真实物理三色 LED 引脚为 **Red=`GPIO 22` (`gpio534`)、Green=`GPIO 21` (`gpio533`)、Blue=`GPIO 20` (`gpio532`)**（高电平有效）；而当前 Debian 内核沿用 `uz801` DTB 将 `/sys/class/leds/*` 错绑到了空脚 GPIO 6/7/8，且未占用的 GPIO 20 默认上拉导致蓝灯长期微亮偏紫白。
+    - `system_ctl.py` 现直接导出并驱动真实硬件引脚 **`gpio534` (R) / `gpio533` (G) / `gpio532` (B)**（若未来刷入 `ufi001c` DTB 占用了这三根引脚则自动回落 `/sys/class/leds/*`，并始终硬编码跳过 `mmc0::` 禁区），自由混出 **绿/青/蓝/紫/黄/红/白 + 灭** 7 色，配合零唤醒 `asyncio` 灯效协程实现常亮、快/慢闪、经典双搏心跳与 WiFi 流量闪烁。
+    - 内置 9 级优先级多节奏状态机（红急闪 0.14s=高温告警[穿透夜间熄灯] → 夜间熄灯 → 黄慢闪 0.7s=无 SIM/基带自愈 → 红蓝交替 0.38s=转发待重试 → 紫脉搏双闪=AI/清洗/签到/研报运行中 → 紫常亮=漫游硬锁 → 绿常亮=上级 WiFi 健康在线 → 青常亮=4G 热点在线 → 蓝慢闪 0.9s=本地热点待机），并新增**新短信瞬时青灯三连闪**提醒与**绿灯省眼信标（每 4 秒闪 1 下）**模式；网页「极客工具箱」配备 9 组节奏试灯按钮。
+  - [x] **低成本 AI 科技前沿简报 (`news_ctl.py`)**：
+    - 可信信源配置于 `/opt/ufi-automations/config/news_feeds.json`（OpenAI News、Google DeepMind、Hugging Face、MIT Tech Review AI、Hacker News Top、Ars Technica AI），纯标准库 XML 解析，直连遇墙自动借瞬时 Mihomo 代理批量拉取（6/6 源全通）。
+    - 支持 `今日 (24h)` / `近三天 (72h)` 窗口切换与极简去重压缩（实测近 3 天精选 18 条仅耗 **`1,499 in / 843 out` tokens**），默认调用低价 DeepSeek 模型并可随时在网页一键切换任意服务商/API Key，每日 `08:15` 自动发送中文前瞻 HTML 简报至邮箱。
+  - [x] **端到端实测与双端视觉验收**：`ufi-agent`（`deepseek-flash` & `deepseek-v4-pro effort=low` & `gpt-6.3-astra`）、每日行情纯代码邮件、近 3 天 AI 前沿简报邮件全部真机实测通过并真实送达邮箱；桌面 `1440×900` 与手机 `390×844` 零 JS/HTTP 报错、零溢出验收通过；全功能常驻后整机仍有 **`~192 MB`** 可用内存、`2.2 GB` 可用闪存。
+- [x] **M12（本节点完成 — 仪表盘任务预告/进程管理 + 开源全套文档 + 自动化 GitHub 发版流）**：
+  - [x] **仪表盘未来定时脚本预告 + 实时服务/进程管理器 (`system_ctl.py` / `app.py` / `index.html` / `app.js`)**：支持查看未来 `12h / 24h / 48h` 按时间倒计时排序的计划脚本队列（含蜂窝静音标注），以及核心 systemd/守护服务一键安全重启/启停、按需引擎实时状态与 Top 12 内存/CPU 进程视图。
+  - [x] **全套开源级文档**：撰写 [README.md](README.md)、[USER_MANUAL.md](USER_MANUAL.md)、[FLASH_AND_RECOVERY.md](FLASH_AND_RECOVERY.md)、[CHANGELOG.md](CHANGELOG.md)、[LICENSE](LICENSE)，并将本交接文档个人敏感信息（IMEI/WiFi名/本地路径）脱敏。
+  - [x] **自动化零泄密发版工具链**：新增 [scripts/release.py](scripts/release.py) 与 GitHub Actions [.github/workflows/release.yml](.github/workflows/release.yml)；公开仓库严格只通过脱敏孤儿分支 `main` 发布（绝不推送含早期私有记录的旧 `master` 分支），推 `v*` 标签自动校验并构建发布 `ufi-manager-vX.Y.Z.tar.gz` GitHub Release。
+
+---
+
+## 5. 核心文件清单
+
+- [README.md](README.md) — 开源项目总览、架构图、功能清单与自动发版说明
+- [USER_MANUAL.md](USER_MANUAL.md) — 13 模块全功能保姆级操作手册与 LED 灯语
+- [FLASH_AND_RECOVERY.md](FLASH_AND_RECOVERY.md) — 9008 / Fastboot 刷机、Win11 HVCI 驱动与救砖指南
+- [HANDOVER.md](HANDOVER.md) — 全局交接、硬件档案与内核避坑主文档
+- [AGENT_DEV_GUIDE.md](AGENT_DEV_GUIDE.md) — 面向 Codex / AI Agent 的无线 HTTP 运维 API 与 `/opt/ufi-automations` 二次开发规范
+- [VERSION](VERSION) / [CHANGELOG.md](CHANGELOG.md) / [LICENSE](LICENSE) / [.github/workflows/release.yml](.github/workflows/release.yml) — 版本号、变更日志、MIT 协议与 GitHub Actions 自动发版流
+- `scripts/` — 宿主机工具链（`deploy_ufi_manager.py`、`release.py`、`ufi_adb.py`、`usb_ssh.ps1`、`flash_debian_9008.py`、`prepare_debian_flash.py`、`provision_step1_base.py`、`fix_win11_usb_drivers.ps1`）
+- `ufi-manager/` — 自研全功能 Web 控制中心源码：
+  - `app.py`、`db.py`、`system_ctl.py`、`modem_ctl.py`、`wifi_ctl.py`、`forwarder.py`、`dns_ctl.py`、`sub_cleaner.py`、`checkin_ctl.py`、`agent_ctl.py`、`market_ctl.py`、`news_ctl.py`
+  - `static/{index.html,style.css,app.js}`（Shadcn UI / Vercel Geist 单套统一响应式 13 模块 SPA，单色 Lucide SVG 图标 + 日出日落自动主题）
+  - `scripts/{ufi-boot-init.sh,ufi-net-apply.sh,ufi-sim-mux.sh,ufi-modem-ready.sh,ufi-modem-recover.sh,ufi-cli,ufi-agent}`
+  - `systemd/{ufi-sim-mux.service,ufi-modem-ready.service,ufi-net-init.service,ufi-manager.service,ufi-auto@.service,adguardhome.service}`
+  - `automations/{README.md,00-example.py.sample}`
+
+---
+
+## 6. 断点续传状态（GitHub 开源发布）
+
+> **给后续接手 Agent（Codex 等）的精确指令**：
+> - 若需继续发布至 GitHub：当前所有公开代码、文档、`scripts/release.py` 与 `.github/workflows/release.yml` 已就绪并通过零泄密扫描。
+> - 公开仓库目标：`https://github.com/oukai0529/ufi410-linux-console`（新建公开仓库）。
+> - **严禁推送本地 `master` 分支**（含早期 M0–M6 个人测试记录）；只推送全新脱敏孤儿分支 **`main`** 与标签 **`v1.0.0`**（运行 `python scripts/release.py v1.0.0 --push`）。
+> - GitHub PAT Token（含 `repo` + `workflow` 权限）仅保存在本地未追踪文件 `build/keys/github_repo_token.txt`（已被 `.gitignore` 忽略）。

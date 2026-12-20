@@ -1,0 +1,20 @@
+[Unit]
+Description=UFI-Manager Web Control & SMS/Call/eUICC Engine (UFI103S_V02)
+After=network.target NetworkManager.service ModemManager.service ufi-net-init.service
+Wants=NetworkManager.service ModemManager.service ufi-net-init.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ufi-manager
+Environment=UFI_PORT=80
+Environment=UFI_HOST=0.0.0.0
+Environment=UFI_DB_PATH=/var/lib/ufi-manager/ufi.db
+ExecStart=/usr/bin/python3 /opt/ufi-manager/app.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=5
+MemoryMax=180M
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

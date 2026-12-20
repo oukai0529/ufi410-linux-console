@@ -1,0 +1,928 @@
+#!/usr/bin/env python3
+"""
+ModemManager + QMI + NetworkManager cellular + SMS + Voice auto-reject + lpac eUICC controller
+for UFI103S_V02 (MSM8916 Debian 12).
+"""
+import asyncio
+import json
+import os
+import re
+import shutil
+import time
+
+from system_ctl import run_cmd
+
+
+def _mm_escape(val: str) -> str:
+    """Escape characters for mmcli key=value pairs."""
+    return (
+        val.replace("\\", "\\\\")
+        .replace("'", "\\'")
+        .replace('"', '\\"')
+        .replace(",", "\\,")
+    )
+
+
+def _clean_mm(val) -> str:
+    if val is None:
+        return ""
+    s = str(val).strip()
+    return "" if s in ("", "--") else s
+
+
+class ModemController:
+    BAND_PRESETS = {
+        "all": ("全频段自动 (LTE B1/B3/B5 + 2G/3G)", "egsm|dcs|pcs|g850|utran-1|utran-2|utran-5|utran-8|eutran-1|eutran-3|eutran-5"),
+        "b1": ("仅锁 LTE Band 1 (2100MHz 电信/联通)", "eutran-1"),
+        "b3": ("仅锁 LTE Band 3 (1800MHz 移动/联通/电信)", "eutran-3"),
+        "b5": ("仅锁 LTE Band 5 (850MHz 电信低频穿墙)", "eutran-5"),
+        "b1_b3": ("锁 LTE B1 + B3 (高频双载波择优)", "eutran-1|eutran-3"),
+        "b3_b5": ("锁 LTE B3 + B5", "eutran-3|eutran-5"),
+    }
+
+    def __init__(self, db, forwarder):
+        self.db = db
+        self.forwarder = forwarder
+        self._modem_id: str | None = None
+        self._seen_calls: dict[str, float] = {}
+        self._last_iccid: str = ""
+        self._signal_setup_done: set[str] = set()
+        self._mode_applied_modems: set[str] = set()
+        self._last_sim_heal_ts: float = 0.0
+        self._no_atr_retried: bool = False
+        self._euicc_lock = asyncio.Lock()
+        self._recover_lock = asyncio.Lock()
+        self._last_status: dict = {}
+
+    async def get_modem_id(self, refresh: bool = False) -> str | None:
+        if self._modem_id and not refresh:
+            return self._modem_id
+        rc, out, _ = await run_cmd(["mmcli", "-L", "-J"], timeout=10)
+        if rc == 0 and out.strip():
+            try:
+                data = json.loads(out)
+                modems = data.get("modem-list", [])
+                if modems:
+                    self._modem_id = modems[0].rstrip("/").split("/")[-1]
+                    return self._modem_id
+            except Exception:
+                pass
+        rc, out, _ = await run_cmd(["mmcli", "-L"], timeout=10)
+        m = re.search(r"/org/freedesktop/ModemManager1/Modem/(\d+)", out)
+        if m:
+            self._modem_id = m.group(1)
+            return self._modem_id
+        self._modem_id = None
+        return None
+
+    async def _mm_json(self, args: list[str], timeout: int = 15) -> dict | None:
+        rc, out, _ = await run_cmd(["mmcli"] + args + ["-J"], timeout=timeout)
+        if rc != 0 or not out.strip():
+            return None
+        try:
+            return json.loads(out)
+        except Exception:
+            return None
+
+    async def get_qmi_rf_band(self) -> dict:
+        if not shutil.which("qmicli"):
+            return {}
+        qmi_dev = "/dev/wwan0qmi0" if os.path.exists("/dev/wwan0qmi0") else "qrtr://0"
+        cmd = ["qmicli", "-d", qmi_dev, "-p", "--nas-get-rf-band-info"] if qmi_dev.startswith("/dev/") else ["qmicli", "-d", qmi_dev, "--nas-get-rf-band-info"]
+        rc, out, _ = await run_cmd(cmd, timeout=6)
+        if rc != 0:
+            return {}
+        info = {}
+        m_band = re.search(r"Active Band Class:\s*'([^']+)'", out)
+        m_ch = re.search(r"Active Channel:\s*'(\d+)'", out)
+        m_bw = re.search(r"Bandwidth:\s*'([^']+)'", out)
+        m_ri = re.search(r"Radio Interface:\s*'([^']+)'", out)
+        if m_band:
+            info["band"] = m_band.group(1)
+        if m_ch:
+            info["channel"] = m_ch.group(1)
+        if m_bw:
+            info["bandwidth"] = m_bw.group(1)
+        if m_ri:
+            info["radio"] = m_ri.group(1)
+        return info
+
+    async def get_qmi_signal_info(self) -> dict:
+        if not shutil.which("qmicli") or not os.path.exists("/dev/wwan0qmi0"):
+            return {}
+        rc, out, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--nas-get-signal-info"], timeout=6)
+        if rc != 0 or not out:
+            return {}
+        detail = {}
+        for tech in ("LTE", "WCDMA", "GSM", "CDMA", "5G"):
+            if f"{tech}:" in out:
+                detail["tech"] = tech
+                break
+        for key, pat in (
+            ("rssi", r"RSSI:\s*'(-?[\d.]+)"),
+            ("rsrp", r"RSRP:\s*'(-?[\d.]+)"),
+            ("rsrq", r"RSRQ:\s*'(-?[\d.]+)"),
+            ("snr", r"SNR:\s*'(-?[\d.]+)"),
+            ("rscp", r"RSCP:\s*'(-?[\d.]+)"),
+            ("ecio", r"ECIO:\s*'(-?[\d.]+)"),
+        ):
+            m = re.search(pat, out)
+            if m:
+                detail[key] = m.group(1)
+        return detail
+
+    async def get_qmi_wds_stats(self) -> tuple[int, int] | None:
+        """Read real cellular RX/TX byte counters from QMI WDS (needed because MSM8916 bam-dmux leaves /proc/net/dev at 0)."""
+        if not shutil.which("qmicli") or not os.path.exists("/dev/wwan0qmi0"):
+            return None
+        rc, out, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--wds-get-packet-statistics"], timeout=5)
+        if rc != 0 or not out:
+            return None
+        m_rx = re.search(r"RX bytes OK:\s*(\d+)", out)
+        m_tx = re.search(r"TX bytes OK:\s*(\d+)", out)
+        if m_rx and m_tx:
+            return int(m_rx.group(1)), int(m_tx.group(1))
+        return None
+
+    async def get_status(self) -> dict:
+        mid = await self.get_modem_id(refresh=True)
+        if not mid:
+            status = {"present": False, "state": "no-modem", "sim": {"present": False}}
+            self._last_status = status
+            return status
+
+        if mid not in self._signal_setup_done:
+            await run_cmd(["mmcli", "-m", mid, "--signal-setup=5"], timeout=6)
+            self._signal_setup_done.add(mid)
+
+        mj = await self._mm_json(["-m", mid])
+        if not mj or "modem" not in mj:
+            return {"present": False, "state": "error", "modem_id": mid, "sim": {"present": False}}
+
+        m = mj["modem"]
+        gen = m.get("generic", {})
+        g3 = m.get("3gpp", {})
+
+        # Signal metrics (mmcli first, fallback directly to QMI NAS signal info)
+        sig_j = await self._mm_json(["-m", mid, "--signal-get"], timeout=6)
+        signal_detail = {}
+        if sig_j and "modem" in sig_j and "signal" in sig_j["modem"]:
+            s = sig_j["modem"]["signal"]
+            for tech in ("lte", "umts", "gsm", "5g"):
+                td = s.get(tech, {})
+                if isinstance(td, dict) and any(v not in (None, "--", "") for v in td.values()):
+                    signal_detail["tech"] = tech.upper()
+                    for k in ("rsrp", "rsrq", "snr", "rssi", "rscp", "ecio"):
+                        if td.get(k) not in (None, "--", ""):
+                            signal_detail[k] = td[k]
+                    break
+        if not signal_detail:
+            signal_detail = await self.get_qmi_signal_info()
+
+        # SIM details
+        sim_path = _clean_mm(gen.get("sim", ""))
+        sim_info = {"present": False, "iccid": "", "imsi": "", "operator_name": "", "operator_id": ""}
+        if sim_path:
+            sim_id = sim_path.rstrip("/").split("/")[-1]
+            sj = await self._mm_json(["-i", sim_id], timeout=6)
+            if sj and "sim" in sj:
+                sp = sj["sim"].get("properties", {})
+                sim_info = {
+                    "present": True,
+                    "sim_id": sim_id,
+                    "iccid": _clean_mm(sp.get("iccid", "")),
+                    "imsi": _clean_mm(sp.get("imsi", "")),
+                    "operator_name": _clean_mm(sp.get("operator-name", "")),
+                    "operator_id": _clean_mm(sp.get("operator-code", "") or sp.get("operator-id", "")),
+                    "active": sp.get("active", "yes"),
+                }
+
+        # Self-heal: if ModemManager gave up with 'sim-missing' during cold boot or slow eUICC ATR,
+        # check QMI UIM directly; if Slot 1 latched 'no-atr-received', cycle UIM power once!
+        cur_state = _clean_mm(gen.get("state", ""))
+        failed_reason = _clean_mm(gen.get("state-failed-reason", ""))
+        if sim_info["present"]:
+            self._no_atr_retried = False
+        if (
+            cur_state == "failed"
+            and failed_reason == "sim-missing"
+            and (time.time() - self._last_sim_heal_ts) > 60
+            and shutil.which("qmicli")
+            and os.path.exists("/dev/wwan0qmi0")
+        ):
+            rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
+            if rc_u == 0 and "Card state: 'present'" not in out_u and not self._no_atr_retried:
+                self._no_atr_retried = True
+                if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                    await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=6)
+                await asyncio.sleep(1.0)
+                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=6)
+                await asyncio.sleep(2.5)
+                rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
+            if rc_u == 0 and "Card state: 'present'" in out_u and "Application state: 'ready'" in out_u:
+                self._last_sim_heal_ts = time.time()
+                self._modem_id = None
+                self._signal_setup_done.clear()
+                self._mode_applied_modems.clear()
+                self.db.log_event("info", "modem", "检测到物理 SIM/eUICC 已就绪，自动唤醒 DMS/UIM 并重启 ModemManager")
+                if os.path.exists("/usr/local/sbin/ufi-modem-ready.sh"):
+                    await run_cmd(["/usr/local/sbin/ufi-modem-ready.sh"], timeout=20)
+                await run_cmd(["systemctl", "restart", "ModemManager"], timeout=20)
+
+        # Auto-enable modem for SMS & Voice registration when SIM is present and not in airplane mode
+        # (Important: keeps mobile data OFF when roam_guard or mobile_data_enabled=False, only registers voice/SMS!)
+        if sim_info["present"] and cur_state == "disabled" and not self.db.get_setting("airplane_mode", False):
+            await run_cmd(["mmcli", "-m", mid, "--enable"], timeout=15)
+
+        # Ensure multi-RAT & configured LTE band lock are applied once active
+        if (
+            sim_info["present"]
+            and cur_state in ("enabled", "searching", "registered", "connected")
+            and mid not in self._mode_applied_modems
+        ):
+            self._mode_applied_modems.add(mid)
+            saved_band = self.db.get_setting("lte_band_lock", "all") or "all"
+            if saved_band not in self.BAND_PRESETS:
+                saved_band = "all"
+            target_bands = self.BAND_PRESETS[saved_band][1]
+            cur_bands = gen.get("current-bands", []) or []
+            if saved_band != "all" or (isinstance(cur_bands, list) and "egsm" not in cur_bands):
+                await run_cmd(["mmcli", "-m", mid, f"--set-current-bands={target_bands}"], timeout=15)
+            pref = self.db.get_setting("preferred_mode", "auto") or "auto"
+            cur_modes = _clean_mm(gen.get("current-modes", ""))
+            if saved_band != "all":
+                await run_cmd(["mmcli", "-m", mid, "--set-allowed-modes=4g"], timeout=15)
+            elif pref == "auto" and "2g" not in cur_modes:
+                await self.set_preferred_mode("auto")
+
+        # Active bearer IP (prefer the connected bearer if multiple exist)
+        bearer_info = {}
+        bearers = gen.get("bearers", [])
+        for bpath in bearers:
+            bid = bpath.rstrip("/").split("/")[-1]
+            bj = await self._mm_json(["-b", bid], timeout=6)
+            if bj and "bearer" in bj:
+                b = bj["bearer"]
+                cand = {
+                    "connected": b.get("status", {}).get("connected") == "yes",
+                    "interface": _clean_mm(b.get("status", {}).get("interface", "")),
+                    "ipv4": b.get("ipv4-config", {}),
+                    "ipv6": b.get("ipv6-config", {}),
+                    "apn": _clean_mm(b.get("properties", {}).get("apn", "")),
+                }
+                if cand["connected"] or not bearer_info:
+                    bearer_info = cand
+                if cand["connected"]:
+                    break
+
+        rf_band = await self.get_qmi_rf_band()
+        reg_state = _clean_mm(g3.get("registration-state", ""))
+        is_roaming = reg_state == "roaming"
+
+        sq = gen.get("signal-quality", {})
+        sig_pct = int(sq["value"]) if isinstance(sq, dict) and str(sq.get("value", "")).isdigit() else 0
+
+        modes = _clean_mm(gen.get("current-modes", ""))
+        access_tech = gen.get("access-technologies", [])
+        if isinstance(access_tech, list):
+            access_tech_str = ", ".join(x for x in access_tech if _clean_mm(x))
+        else:
+            access_tech_str = _clean_mm(access_tech)
+
+        mfr = _clean_mm(gen.get("manufacturer", ""))
+        mdl = _clean_mm(gen.get("model", ""))
+        if mfr in ("", "0"):
+            mfr = "Qualcomm MSM8916"
+        if mdl in ("", "0"):
+            mdl = "UFI103S_V02"
+
+        status = {
+            "present": True,
+            "modem_id": mid,
+            "manufacturer": mfr,
+            "model": mdl,
+            "revision": _clean_mm(gen.get("revision", "")),
+            "imei": _clean_mm(g3.get("imei", "")) or _clean_mm(gen.get("equipment-identifier", "")),
+            "state": cur_state,
+            "state_failed_reason": _clean_mm(gen.get("state-failed-reason", "")),
+            "power_state": _clean_mm(gen.get("power-state", "")),
+            "access_tech": access_tech_str,
+            "current_modes": modes,
+            "current_bands": gen.get("current-bands", []),
+            "band_lock": self.db.get_setting("lte_band_lock", "all") or "all",
+            "signal_percent": sig_pct,
+            "signal_detail": signal_detail,
+            "rf_band": rf_band,
+            "operator_name": _clean_mm(g3.get("operator-name", "")) or sim_info.get("operator_name", ""),
+            "operator_code": _clean_mm(g3.get("operator-code", "")),
+            "registration_state": reg_state,
+            "is_roaming": is_roaming,
+            "own_numbers": gen.get("own-numbers", []),
+            "sim": sim_info,
+            "bearer": bearer_info,
+            "roam_guard_active": self._is_data_blocked_by_guard(is_roaming, sim_info.get("iccid", "")),
+        }
+        self._last_status = status
+
+        # Detect SIM/eSIM hot change
+        cur_iccid = sim_info.get("iccid", "")
+        if cur_iccid and self._last_iccid and cur_iccid != self._last_iccid:
+            self.db.log_event("info", "sim", f"SIM/eSIM 已变更: {self._last_iccid} -> {cur_iccid}")
+            self.forwarder.enqueue_event(
+                "sim_change",
+                "SIM 管理",
+                f"检测到 SIM/eSIM 切换\n旧 ICCID: {self._last_iccid}\n新 ICCID: {cur_iccid}\n运营商: {status['operator_name']}",
+                sim_iccid=cur_iccid,
+                operator=status["operator_name"],
+            )
+        if cur_iccid:
+            self._last_iccid = cur_iccid
+        return status
+
+    def _is_data_blocked_by_guard(self, is_roaming: bool, iccid: str) -> bool:
+        if self.db.get_setting("roam_guard_enabled", True) and is_roaming:
+            return True
+        blocked = self.db.get_setting("roam_guard_blocked_iccids", []) or []
+        if iccid and iccid in blocked:
+            return True
+        return False
+
+    async def enforce_roam_guard(self, status: dict | None = None):
+        st = status or self._last_status
+        if not st or not st.get("present"):
+            return
+        should_block = self._is_data_blocked_by_guard(
+            bool(st.get("is_roaming")), st.get("sim", {}).get("iccid", "")
+        )
+        want_data = bool(self.db.get_setting("mobile_data_enabled", False))
+        bearer_up = bool(st.get("bearer", {}).get("connected"))
+        if (should_block or not want_data) and bearer_up:
+            reason = "漫游防扣费保护" if should_block else "移动数据已关闭"
+            self.db.log_event("warn", "roam_guard", f"自动断开移动数据连接 ({reason})")
+            await self.disconnect_mobile_data()
+
+    async def disconnect_mobile_data(self) -> tuple[bool, str]:
+        await run_cmd(["nmcli", "connection", "down", "ufi-cellular"], timeout=15)
+        mid = await self.get_modem_id()
+        if mid:
+            await run_cmd(["mmcli", "-m", mid, "--simple-disconnect"], timeout=15)
+        return True, "已断开移动数据"
+
+    async def apply_mobile_data(self, enabled: bool) -> tuple[bool, str]:
+        self.db.set_setting("mobile_data_enabled", bool(enabled))
+        if not enabled:
+            return await self.disconnect_mobile_data()
+
+        st = await self.get_status()
+        if self._is_data_blocked_by_guard(bool(st.get("is_roaming")), st.get("sim", {}).get("iccid", "")):
+            self.db.set_setting("mobile_data_enabled", False)
+            return False, "漫游防扣费锁已开启（当前处于漫游状态或该卡在禁流白名单），已拒绝开启移动数据！如需使用漫游流量请先关闭「漫游防扣费硬锁」。"
+
+        # Find active APN profile (explicit active > DB MCCMNC match > smart carrier fallback)
+        mccmnc = (
+            st.get("sim", {}).get("operator_id", "")
+            or st.get("operator_code", "")
+            or (st.get("sim", {}).get("imsi", "")[:5])
+        )
+        apn_cfg = self._get_active_apn(mccmnc)
+        roam_guard = bool(self.db.get_setting("roam_guard_enabled", True))
+
+        # Sync 3GPP Initial Default EPS Bearer APN so factory China Telecom 'ctlte' NV doesn't mismatch CMCC/Unicom/eSIM
+        mid = st.get("modem_id") or await self.get_modem_id()
+        if mid and apn_cfg.get("apn"):
+            ipt_eps = apn_cfg.get("ip_type", "ipv4v6")
+            await run_cmd(
+                ["mmcli", "-m", mid, f"--3gpp-set-initial-eps-bearer-settings=apn={apn_cfg['apn']},ip-type={ipt_eps}"],
+                timeout=10,
+            )
+
+        # Delete & recreate NM gsm profile cleanly WITHOUT autoconnect race!
+        # (Creating with autoconnect=yes caused NM to auto-dial and collide with explicit `nmcli up`,
+        # triggering QMI WDS IPv4 CallFailed.)
+        await run_cmd(["nmcli", "connection", "delete", "ufi-cellular"], timeout=10)
+        cmd = [
+            "nmcli", "connection", "add", "type", "gsm",
+            "ifname", "*", "con-name", "ufi-cellular",
+            "gsm.home-only", "yes" if roam_guard else "no",
+            "connection.autoconnect", "no",
+        ]
+        if apn_cfg.get("apn"):
+            cmd += ["apn", apn_cfg["apn"]]
+        if apn_cfg.get("username"):
+            cmd += ["gsm.username", apn_cfg["username"]]
+        if apn_cfg.get("password"):
+            cmd += ["gsm.password", apn_cfg["password"]]
+        ip_type = apn_cfg.get("ip_type", "ipv4v6")
+        if ip_type == "ipv4":
+            cmd += ["ipv4.method", "auto", "ipv4.may-fail", "no", "ipv6.method", "disabled"]
+        elif ip_type == "ipv6":
+            cmd += ["ipv4.method", "disabled", "ipv6.method", "auto", "ipv6.may-fail", "no"]
+        else:
+            cmd += ["ipv4.method", "auto", "ipv4.may-fail", "no", "ipv6.method", "auto", "ipv6.may-fail", "yes"]
+
+        rc, out, err = await run_cmd(cmd, timeout=15)
+        if rc != 0:
+            return False, f"创建蜂窝配置失败: {err or out}"
+        rc2, out2, err2 = await run_cmd(["nmcli", "connection", "up", "ufi-cellular"], timeout=35)
+        # If dual-stack ipv4v6 failed IPv4 WDS, automatically fall back to rock-solid IPv4-only
+        if rc2 != 0 and ip_type == "ipv4v6":
+            await run_cmd(["nmcli", "connection", "modify", "ufi-cellular", "ipv6.method", "disabled"], timeout=10)
+            await asyncio.sleep(1.0)
+            rc2, out2, err2 = await run_cmd(["nmcli", "connection", "up", "ufi-cellular"], timeout=35)
+        if rc2 != 0:
+            return False, f"拨号失败: {err2 or out2}"
+        # Enable autoconnect now that the connection is cleanly up
+        await run_cmd(["nmcli", "connection", "modify", "ufi-cellular", "connection.autoconnect", "yes"], timeout=10)
+        return True, f"移动数据已连接 (APN: {apn_cfg.get('apn') or '自动'})"
+
+    def _get_active_apn(self, mccmnc: str = "") -> dict:
+        code = (mccmnc or "").strip()[:5]
+        with self.db.conn() as c:
+            row = c.execute("SELECT * FROM apn_profiles WHERE is_active=1 LIMIT 1").fetchone()
+            if row:
+                return dict(row)
+            if code:
+                row = c.execute("SELECT * FROM apn_profiles WHERE mcc_mnc=? LIMIT 1", (code,)).fetchone()
+                if row:
+                    return dict(row)
+        # Smart multi-PLMN fallback for China Mobile / Unicom / Telecom / HK / UK giffgaff
+        fallback_map = {
+            "46000": ("cmnet", "", "", "ipv4v6"),
+            "46002": ("cmnet", "", "", "ipv4v6"),
+            "46004": ("cmnet", "", "", "ipv4v6"),
+            "46007": ("cmnet", "", "", "ipv4v6"),
+            "46008": ("cmnet", "", "", "ipv4v6"),
+            "46001": ("3gnet", "", "", "ipv4v6"),
+            "46006": ("3gnet", "", "", "ipv4v6"),
+            "46009": ("3gnet", "", "", "ipv4v6"),
+            "46003": ("ctlte", "", "", "ipv4v6"),
+            "46005": ("ctlte", "", "", "ipv4v6"),
+            "46011": ("ctlte", "", "", "ipv4v6"),
+            "45403": ("ctnet", "", "", "ipv4v6"),
+            "45407": ("ctnet", "", "", "ipv4v6"),
+            "45431": ("ctnet", "", "", "ipv4v6"),
+            "23410": ("giffgaff.com", "gg", "p", "ipv4"),
+        }
+        if code in fallback_map:
+            apn, user, pwd, ipt = fallback_map[code]
+            return {"apn": apn, "username": user, "password": pwd, "ip_type": ipt}
+        return {"apn": "", "username": "", "password": "", "ip_type": "ipv4v6"}
+
+    async def set_preferred_mode(self, mode: str) -> tuple[bool, str]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        mode_map = {
+            "auto": ("2g|3g|4g", "4g"),
+            "4g": ("4g", "none"),
+            "3g4g": ("3g|4g", "4g"),
+            "3g": ("3g", "none"),
+            "2g": ("2g", "none"),
+        }
+        if mode not in mode_map:
+            return False, f"不支持的制式: {mode}"
+        allowed, pref = mode_map[mode]
+        cmd = ["mmcli", "-m", mid, f"--set-allowed-modes={allowed}"]
+        if pref != "none":
+            cmd.append(f"--set-preferred-mode={pref}")
+        rc, out, err = await run_cmd(cmd, timeout=20)
+        if rc != 0:
+            return False, err or out
+        self.db.set_setting("preferred_mode", mode)
+        return True, f"已切换网络制式为 {mode}"
+
+    async def scan_operators(self) -> tuple[bool, list | str]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        rc, out, err = await run_cmd(["mmcli", "-m", mid, "--3gpp-scan", "--timeout=120", "-J"], timeout=130)
+        if rc != 0:
+            return False, err or out
+        try:
+            data = json.loads(out)
+            raw_nets = data.get("modem", {}).get("3gpp", {}).get("scan-networks", [])
+            nets = []
+            for item in raw_nets:
+                if isinstance(item, dict):
+                    nets.append(item)
+                elif isinstance(item, str):
+                    # ModemManager 1.20 -J returns strings like:
+                    # "operator-code: 46000, operator-name: CMCC, access-technologies: lte, availability: current"
+                    parsed = {}
+                    for part in item.split(","):
+                        if ":" in part:
+                            k, v = part.split(":", 1)
+                            parsed[k.strip()] = v.strip()
+                    nets.append(
+                        {
+                            "operator-code": parsed.get("operator-code", ""),
+                            "operator-long": parsed.get("operator-name", "") or parsed.get("operator-code", ""),
+                            "access-technology": parsed.get("access-technologies", "") or parsed.get("access-technology", ""),
+                            "availability": parsed.get("availability", ""),
+                        }
+                    )
+            return True, nets
+        except Exception as e:
+            return False, str(e)
+
+    async def register_operator(self, operator_code: str) -> tuple[bool, str]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        if not operator_code or operator_code == "auto":
+            rc, out, err = await run_cmd(["mmcli", "-m", mid, "--3gpp-register-home"], timeout=35)
+        else:
+            rc, out, err = await run_cmd(
+                ["mmcli", "-m", mid, f"--3gpp-register-in-operator={operator_code}"], timeout=45
+            )
+        if rc != 0:
+            return False, err or out
+        return True, out.strip() or "注册指令已发送"
+
+    async def set_airplane_mode(self, on: bool) -> tuple[bool, str]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        self.db.set_setting("airplane_mode", bool(on))
+        if on:
+            await self.disconnect_mobile_data()
+            rc, out, err = await run_cmd(["mmcli", "-m", mid, "--set-power-state-low"], timeout=20)
+        else:
+            rc, out, err = await run_cmd(["mmcli", "-m", mid, "--enable"], timeout=20)
+        return rc == 0, (out or err).strip()
+
+    async def set_lte_bands(self, preset: str) -> tuple[bool, str]:
+        preset = (preset or "all").strip().lower()
+        if preset not in self.BAND_PRESETS:
+            return False, f"不支持的频段预设: {preset}"
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        label, bands_str = self.BAND_PRESETS[preset]
+        if preset != "all":
+            await run_cmd(["mmcli", "-m", mid, "--set-allowed-modes=4g"], timeout=15)
+        rc, out, err = await run_cmd(["mmcli", "-m", mid, f"--set-current-bands={bands_str}"], timeout=20)
+        if rc != 0:
+            return False, err or out
+        self.db.set_setting("lte_band_lock", preset)
+        if preset == "all":
+            pref = self.db.get_setting("preferred_mode", "auto") or "auto"
+            await self.set_preferred_mode(pref)
+        if self.db.get_setting("mobile_data_enabled", False):
+            asyncio.create_task(self._redial_after_band_change())
+        self.db.log_event("info", "modem", f"已应用频段策略: {label} ({bands_str})")
+        return True, f"已应用频段策略：{label}"
+
+    async def _redial_after_band_change(self):
+        await asyncio.sleep(4.0)
+        if self.db.get_setting("mobile_data_enabled", False):
+            await run_cmd(["nmcli", "connection", "up", "ufi-cellular"], timeout=25)
+
+    async def send_ussd(self, code: str, cancel: bool = False) -> tuple[bool, str]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带"
+        if cancel:
+            rc, out, err = await run_cmd(["mmcli", "-m", mid, "--3gpp-ussd-cancel"], timeout=15)
+            return rc == 0, (out or err).strip() or "已取消 USSD 会话"
+        code = (code or "").strip()
+        if not code:
+            return False, "请输入 USSD 指令（如 *100#）"
+        await run_cmd(["mmcli", "-m", mid, "--3gpp-ussd-cancel"], timeout=5)
+        rc, out, err = await run_cmd(["mmcli", "-m", mid, f"--3gpp-ussd-initiate={code}", "--timeout=45"], timeout=50)
+        if rc != 0:
+            rc, out, err = await run_cmd(["mmcli", "-m", mid, f"--3gpp-ussd-respond={code}", "--timeout=45"], timeout=50)
+        return rc == 0, (out or err).strip()
+
+    async def recover_mpss(self, reason: str = "手动/看门狗恢复") -> tuple[bool, str]:
+        """Full non-reboot MPSS remoteproc + rmtfs + QMI + ModemManager recovery."""
+        async with self._recover_lock:
+            self._modem_id = None
+            self._signal_setup_done.clear()
+            self._mode_applied_modems.clear()
+            self.db.log_event("warn", "watchdog", f"执行基带 MPSS 底层热恢复 ({reason})")
+            if os.path.exists("/usr/local/sbin/ufi-modem-recover.sh"):
+                rc, out, err = await run_cmd(["/usr/local/sbin/ufi-modem-recover.sh"], timeout=55)
+                ok = (rc == 0) and os.path.exists("/dev/wwan0qmi0")
+                detail = (out or err).strip().splitlines()[-1] if (out or err).strip() else ""
+                if ok:
+                    self.db.log_event("info", "watchdog", f"基带 MPSS 热恢复成功: {detail}")
+                    return True, f"基带底层热恢复成功 ({detail})"
+                self.db.log_event("error", "watchdog", f"基带 MPSS 热恢复未就绪: {detail}", out + "\n" + err)
+                return False, f"基带恢复失败: {detail or err}"
+            rc, out, err = await run_cmd(["systemctl", "restart", "ModemManager"], timeout=25)
+            return rc == 0, (out or err).strip()
+
+    async def reset_modem(self, hard: bool = False) -> tuple[bool, str]:
+        if hard or not os.path.exists("/dev/wwan0qmi0"):
+            return await self.recover_mpss("硬复位/QMI端口重枚举")
+        async with self._recover_lock:
+            self._modem_id = None
+            self._signal_setup_done.clear()
+            self._mode_applied_modems.clear()
+            if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+            if shutil.which("qmicli") and os.path.exists("/dev/wwan0qmi0"):
+                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=online"], timeout=8)
+                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=8)
+                await asyncio.sleep(1.0)
+                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=8)
+                await asyncio.sleep(1.5)
+            rc, _, _ = await run_cmd(["systemctl", "restart", "ModemManager"], timeout=25)
+            await asyncio.sleep(3.5)
+        # Auto-escalate to MPSS remoteproc bounce if Linux 6.4 rpmsg dropped /dev/wwan0qmi0 during restart!
+        if not os.path.exists("/dev/wwan0qmi0"):
+            return await self.recover_mpss("重启 ModemManager 后 QMI 端口掉线自动升级热恢复")
+        return rc == 0, "已重供电 SIM 卡槽并重启基带服务，约 10 秒后恢复驻网"
+
+    # ---------------- SMS ----------------
+
+    async def poll_incoming_sms(self) -> int:
+        mid = await self.get_modem_id()
+        if not mid:
+            return 0
+        j = await self._mm_json(["-m", mid, "--messaging-list-sms"], timeout=10)
+        if not j:
+            return 0
+        sms_list = j.get("modem.messaging.sms", [])
+        if not sms_list:
+            return 0
+
+        new_count = 0
+        st = self._last_status or {}
+        sim_iccid = st.get("sim", {}).get("iccid", "")
+        operator = st.get("operator_name", "")
+        auto_del = bool(self.db.get_setting("sms_auto_delete_modem", True))
+
+        for spath in sms_list:
+            sid = spath.rstrip("/").split("/")[-1]
+            sj = await self._mm_json(["-s", sid], timeout=10)
+            if not sj or "sms" not in sj:
+                continue
+            sms = sj["sms"]
+            props = sms.get("properties", {})
+            content = sms.get("content", {})
+            state = props.get("state", "")
+            pdu_type = props.get("pdu-type", "")
+            # Only ingest fully received incoming SMS
+            if state != "received" and pdu_type != "deliver":
+                continue
+            peer = content.get("number", "") or "未知号码"
+            text = content.get("text", "")
+            ts = props.get("timestamp", "")
+
+            if not text and content.get("data"):
+                text = f"[二进制短信] {content.get('data')}"
+
+            db_id, is_dup = self.db.add_sms(
+                direction="in",
+                peer=peer,
+                body=text,
+                modem_sms_id=sid,
+                sim_iccid=sim_iccid,
+                operator=operator,
+                status="received",
+                sms_timestamp=ts,
+            )
+            if not is_dup:
+                new_count += 1
+                self.forwarder.enqueue_event(
+                    "sms_in",
+                    peer,
+                    text,
+                    sim_iccid=sim_iccid,
+                    operator=operator,
+                    event_ref_id=db_id,
+                )
+            if auto_del:
+                await run_cmd(["mmcli", "-m", mid, f"--messaging-delete-sms={sid}"], timeout=8)
+        return new_count
+
+    async def send_sms(self, number: str, text: str) -> tuple[bool, str, int]:
+        mid = await self.get_modem_id()
+        if not mid:
+            return False, "未检测到基带", 0
+        number = number.strip()
+        if not number or not text:
+            return False, "号码和短信内容不能为空", 0
+        st = self._last_status or {}
+        sim_iccid = st.get("sim", {}).get("iccid", "")
+        operator = st.get("operator_name", "")
+
+        arg = f"number='{_mm_escape(number)}',text='{_mm_escape(text)}'"
+        rc, out, err = await run_cmd(["mmcli", "-m", mid, f"--messaging-create-sms={arg}"], timeout=15)
+        if rc != 0:
+            db_id, _ = self.db.add_sms("out", number, text, sim_iccid=sim_iccid, operator=operator, status="failed")
+            return False, f"创建短信失败: {err or out}", db_id
+
+        m = re.search(r"/SMS/(\d+)", out)
+        if not m:
+            db_id, _ = self.db.add_sms("out", number, text, sim_iccid=sim_iccid, operator=operator, status="failed")
+            return False, f"无法解析短信 ID: {out}", db_id
+
+        sid = m.group(1)
+        rc2, out2, err2 = await run_cmd(["mmcli", "-s", sid, "--send"], timeout=45)
+        # Clean modem outgoing slot after send attempt
+        await run_cmd(["mmcli", "-m", mid, f"--messaging-delete-sms={sid}"], timeout=8)
+        status = "sent" if rc2 == 0 else "failed"
+        db_id, _ = self.db.add_sms("out", number, text, modem_sms_id=sid, sim_iccid=sim_iccid, operator=operator, status=status)
+        if rc2 != 0:
+            return False, f"发送失败: {err2 or out2}", db_id
+        return True, "短信已发送", db_id
+
+    # ---------------- VOICE AUTO-REJECT ----------------
+
+    async def poll_and_handle_calls(self):
+        mid = await self.get_modem_id()
+        if not mid:
+            return
+        j = await self._mm_json(["-m", mid, "--voice-list-calls"], timeout=6)
+        if not j:
+            return
+        calls = j.get("modem.voice.call", [])
+        now = time.time()
+        # Prune old seen call IDs
+        self._seen_calls = {k: v for k, v in self._seen_calls.items() if now - v < 300}
+        if not calls:
+            return
+
+        auto_reject = bool(self.db.get_setting("call_auto_reject", True))
+        delay_ms = int(self.db.get_setting("call_reject_delay_ms", 500) or 0)
+        whitelist = set(self.db.get_setting("call_whitelist", []) or [])
+        st = self._last_status or {}
+        sim_iccid = st.get("sim", {}).get("iccid", "")
+        operator = st.get("operator_name", "")
+
+        for cpath in calls:
+            cid = cpath.rstrip("/").split("/")[-1]
+            cj = await self._mm_json(["-o", cid], timeout=6)
+            if not cj or "call" not in cj:
+                continue
+            call = cj["call"]
+            props = call.get("properties", {})
+            state = _clean_mm(props.get("state", ""))
+            direction = _clean_mm(props.get("direction", ""))
+            caller = _clean_mm(props.get("number", "")) or "未知/隐藏号码"
+
+            if state == "terminated":
+                await run_cmd(["mmcli", "-m", mid, f"--voice-delete-call={cid}"], timeout=6)
+                continue
+
+            if direction == "incoming" and state in ("ringing-in", "waiting") and cid not in self._seen_calls:
+                self._seen_calls[cid] = now
+                action = "missed"
+                note = ""
+                if auto_reject:
+                    if delay_ms > 0:
+                        await asyncio.sleep(min(delay_ms, 5000) / 1000.0)
+                    # Re-check caller number after delay in case CLIP arrived slightly after first RING
+                    if caller == "未知/隐藏号码":
+                        cj2 = await self._mm_json(["-o", cid], timeout=5)
+                        if cj2 and "call" in cj2:
+                            caller = _clean_mm(cj2["call"].get("properties", {}).get("number", "")) or caller
+                    if caller in whitelist:
+                        note = "白名单号码，未自动拒接"
+                    else:
+                        rc_h, out_h, err_h = await run_cmd(["mmcli", "-o", cid, "--hangup"], timeout=10)
+                        action = "rejected" if rc_h == 0 else "reject_failed"
+                        note = (out_h or err_h).strip()
+                elif caller in whitelist:
+                    note = "白名单号码，未自动拒接"
+
+                log_id = self.db.add_call_log(
+                    caller=caller,
+                    action=action,
+                    sim_iccid=sim_iccid,
+                    operator=operator,
+                    note=note,
+                )
+                content = f"收到来电：{caller}\n处理结果：{'已自动拒接' if action == 'rejected' else action}"
+                if note:
+                    content += f"\n备注：{note}"
+                self.forwarder.enqueue_event(
+                    "call_in",
+                    caller,
+                    content,
+                    sim_iccid=sim_iccid,
+                    operator=operator,
+                    event_ref_id=log_id,
+                )
+
+    # ---------------- eUICC / eSIM (lpac) ----------------
+
+    def _lpac_bin(self) -> str | None:
+        for p in ("/usr/local/bin/lpac", "/usr/bin/lpac", "/opt/lpac/lpac"):
+            if os.path.exists(p) and os.access(p, os.X_OK):
+                return p
+        return shutil.which("lpac")
+
+    async def _run_lpac(self, args: list[str], timeout: int = 35) -> tuple[bool, dict | list | str]:
+        lpac = self._lpac_bin()
+        if not lpac:
+            return False, "lpac 尚未安装"
+        env = os.environ.copy()
+        apdu_driver = self.db.get_setting("lpac_apdu_driver", "qmi")
+        env["LPAC_APDU"] = apdu_driver
+        env["LPAC_HTTP"] = "curl"
+        env["LD_LIBRARY_PATH"] = "/opt/lpac/lib:/usr/local/lib:/usr/lib:" + env.get("LD_LIBRARY_PATH", "")
+        qmi_dev = self.db.get_setting("lpac_qmi_device", "") or ("/dev/wwan0qmi0" if os.path.exists("/dev/wwan0qmi0") else "")
+        if qmi_dev:
+            env["LPAC_APDU_QMI_DEVICE"] = qmi_dev
+            env["QMI_DEVICE"] = qmi_dev
+        at_dev = self.db.get_setting("lpac_at_device", "") or ("/dev/wwan0at1" if os.path.exists("/dev/wwan0at1") else "")
+        if at_dev:
+            env["LPAC_APDU_AT_DEVICE"] = at_dev
+            env["AT_DEVICE"] = at_dev
+        env["QMI_USE_PROXY"] = "1"
+        slot = str(self.db.get_setting("lpac_uim_slot", 1) or 1)
+        env["LPAC_APDU_QMI_UIM_SLOT"] = slot
+        env["UIM_SLOT"] = slot
+
+        async with self._euicc_lock:
+            proc = await asyncio.create_subprocess_exec(
+                lpac, *args,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=env,
+            )
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                proc.kill()
+                return False, "lpac 执行超时"
+
+        out_s = out.decode("utf-8", errors="replace").strip()
+        err_s = err.decode("utf-8", errors="replace").strip()
+        # lpac outputs JSON lines; last lpa JSON object holds the result
+        parsed = None
+        for line in out_s.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                obj = json.loads(line)
+                if obj.get("type") == "lpa":
+                    parsed = obj
+            except Exception:
+                pass
+        if parsed is not None:
+            payload = parsed.get("payload", {})
+            if payload.get("code", 0) == 0:
+                return True, payload.get("data")
+            return False, payload.get("message") or json.dumps(payload, ensure_ascii=False)
+        if proc.returncode != 0:
+            return False, err_s or out_s or f"lpac exit {proc.returncode}"
+        return True, out_s
+
+    async def euicc_get_all(self) -> dict:
+        lpac = self._lpac_bin()
+        if not lpac:
+            return {"available": False, "error": "lpac 未安装", "chip": None, "profiles": []}
+        ok_c, chip = await self._run_lpac(["chip", "info"])
+        if not ok_c:
+            return {"available": True, "card_detected": False, "error": str(chip), "chip": None, "profiles": []}
+        ok_p, profiles = await self._run_lpac(["profile", "list"])
+        return {
+            "available": True,
+            "card_detected": True,
+            "chip": chip,
+            "profiles": profiles if ok_p and isinstance(profiles, list) else [],
+            "error": "" if ok_p else str(profiles),
+        }
+
+    async def euicc_enable_profile(self, iccid: str, refresh_modem: bool = True) -> tuple[bool, str]:
+        if not re.fullmatch(r"[0-9A-Fa-f]{18,32}", iccid or ""):
+            return False, "无效的 ICCID/AID 格式"
+        # lpac v2.3.0 syntax: lpac profile enable <iccid> [1|0]; fallback to 0 for ECP removable eUICCs
+        ok, res = await self._run_lpac(["profile", "enable", iccid, "1"])
+        if not ok:
+            ok, res = await self._run_lpac(["profile", "enable", iccid, "0"])
+        if not ok:
+            return False, f"切换 eSIM 失败: {res}"
+        self.db.log_event("info", "euicc", f"已切换 eSIM Profile -> {iccid}")
+        if refresh_modem:
+            asyncio.create_task(self._delayed_modem_refresh())
+        return True, f"已启用 eSIM ({iccid})，正在刷新基带注册..."
+
+    async def euicc_disable_profile(self, iccid: str) -> tuple[bool, str]:
+        if not re.fullmatch(r"[0-9A-Fa-f]{18,32}", iccid or ""):
+            return False, "无效的 ICCID/AID 格式"
+        ok, res = await self._run_lpac(["profile", "disable", iccid, "1"])
+        if not ok:
+            ok, res = await self._run_lpac(["profile", "disable", iccid, "0"])
+        if not ok:
+            return False, f"停用失败: {res}"
+        return True, f"已停用 eSIM ({iccid})"
+
+    async def euicc_set_nickname(self, iccid: str, nickname: str) -> tuple[bool, str]:
+        if not re.fullmatch(r"[0-9A-Fa-f]{18,22}", iccid or ""):
+            return False, "无效的 ICCID 格式"
+        ok, res = await self._run_lpac(["profile", "nickname", iccid, nickname[:60]])
+        if not ok:
+            return False, f"修改备注失败: {res}"
+        return True, "备注已更新"
+
+    async def _delayed_modem_refresh(self):
+        await asyncio.sleep(1.0)
+        await self.reset_modem()

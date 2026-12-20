@@ -1,0 +1,16 @@
+[Unit]
+Description=AdGuard Home DNS & Ad-Block Center (UFI-410)
+After=network.target ufi-net-init.service
+
+[Service]
+Type=simple
+ExecStartPre=/bin/mkdir -p /etc/ufi-manager /var/lib/ufi-manager/agh /var/lib/ufi-manager/agh/mirror_filters
+ExecStart=/opt/AdGuardHome/AdGuardHome -c /etc/ufi-manager/AdGuardHome.yaml -w /var/lib/ufi-manager/agh --no-check-update
+Restart=on-failure
+RestartSec=5
+Nice=5
+MemoryMax=140M
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

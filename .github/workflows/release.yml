@@ -1,0 +1,70 @@
+name: Build & Publish UFI-410 Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve tag version
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Syntax-check Python codebase & run secret guard
+        run: |
+          python3 -m py_compile ufi-manager/*.py ufi-manager/scripts/ufi-agent scripts/deploy_ufi_manager.py scripts/release.py
+          python3 scripts/release.py --check
+
+      - name: Build deployable ufi-manager release bundle
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist
+          tar --exclude='__pycache__' --exclude='*.pyc' -czf "dist/ufi-manager-${TAG}.tar.gz" \
+            ufi-manager scripts/deploy_ufi_manager.py scripts/ufi_adb.py scripts/usb_ssh.ps1 \
+            scripts/fix_win11_usb_drivers.ps1 README.md USER_MANUAL.md FLASH_AND_RECOVERY.md AGENT_DEV_GUIDE.md VERSION CHANGELOG.md LICENSE
+          (cd dist && sha256sum "ufi-manager-${TAG}.tar.gz" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Extract changelog notes
+        id: notes
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          python3 - "$TAG" << 'PY' > release_notes.md
+          import sys, re, pathlib
+          tag = sys.argv[1]
+          txt = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(rf"^## \[{re.escape(tag)}\].*?\n(.*?)(?=^## \[|\Z)", txt, re.M | re.S)
+          if m:
+              print(m.group(1).strip())
+          else:
+              print(f"Automated release `{tag}` for **UFI-410 Linux Console (`UFI-Manager`)**.\n\nSee [CHANGELOG.md](CHANGELOG.md) and [USER_MANUAL.md](USER_MANUAL.md).")
+          PY
+
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: UFI-410 Linux Console ${{ steps.meta.outputs.tag }}
+          body_path: release_notes.md
+          files: |
+            dist/ufi-manager-${{ steps.meta.outputs.tag }}.tar.gz
+            dist/SHA256SUMS.txt

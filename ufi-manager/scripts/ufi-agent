@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""
+Standalone lightweight Codex-like CLI for UFI103S_V02 (Debian 12 ARM64).
+Usage:
+  ufi-agent "帮我给 QQQM 加一个低于 260 美元的价格提醒"
+  ufi-agent --model deepseek-v4-pro --effort medium "检查当前内存和行情配置"
+  ufi-agent                   # Interactive REPL mode (/compact, /reset, /model, /effort, /exit)
+"""
+import argparse
+import asyncio
+import sys
+
+sys.path.insert(0, "/opt/ufi-manager")
+
+from agent_ctl import AgentController
+from db import Database
+
+
+def _print_result(res: dict):
+    steps = res.get("steps") or []
+    for st in steps:
+        print(f"\033[36m[tool #{st['step']}] {st['tool']}({st['args']})\033[0m")
+        preview = (st.get("result") or "").splitlines()[:6]
+        for ln in preview:
+            print(f"  \033[90m{ln[:140]}\033[0m")
+    if res.get("reasoning"):
+        print(f"\033[35m[thinking]\033[0m {res['reasoning'][:300]}{'...' if len(res['reasoning']) > 300 else ''}")
+    print(f"\n{res.get('reply', '')}\n")
+    print(
+        f"\033[90m({res.get('model','-')} | effort={res.get('effort','off')} | "
+        f"tokens {res.get('tokens_in',0)} in / {res.get('tokens_out',0)} out | {res.get('duration_sec',0)}s)\033[0m"
+    )
+
+
+async def _main():
+    ap = argparse.ArgumentParser(description="UFI-Agent lightweight AI ops CLI")
+    ap.add_argument("prompt", nargs="*", help="One-shot instruction (omit for interactive REPL)")
+    ap.add_argument("-p", "--provider", type=int, default=None, help="AI provider ID")
+    ap.add_argument("-m", "--model", type=str, default=None, help="Override model name")
+    ap.add_argument("-e", "--effort", choices=["off", "low", "medium", "high"], default=None, help="Reasoning effort")
+    ap.add_argument("-s", "--session", type=str, default="cli", help="Session ID (default: cli; use 'default' to share with Web UI)")
+    args = ap.parse_args()
+
+    db = Database()
+    agent = AgentController(db)
+
+    if args.prompt:
+        text = " ".join(args.prompt).strip()
+        res = await agent.chat(
+            text,
+            session_id=args.session,
+            provider_id=args.provider,
+            model=args.model,
+            reasoning_effort=args.effort,
+        )
+        _print_result(res)
+        return
+
+    cur_model = args.model or db.get_setting("agent_model", "deepseek-flash")
+    cur_effort = args.effort or db.get_setting("agent_reasoning_effort", "off")
+    print(f"UFI-Agent Interactive CLI (session={args.session}, model={cur_model}, effort={cur_effort})")
+    print("Commands: /model <name>, /effort <off|low|medium|high>, /compact, /reset, /exit\n")
+    while True:
+        try:
+            line = input("ufi-agent> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not line:
+            continue
+        if line in ("/exit", "/quit", "exit", "quit"):
+            break
+        if line.startswith("/model "):
+            cur_model = line.split(" ", 1)[1].strip()
+            print(f"Model switched -> {cur_model}")
+            continue
+        if line.startswith("/effort "):
+            val = line.split(" ", 1)[1].strip().lower()
+            if val in ("off", "low", "medium", "high"):
+                cur_effort = val
+                print(f"Reasoning effort -> {cur_effort}")
+            else:
+                print("Valid efforts: off, low, medium, high")
+            continue
+        try:
+            res = await agent.chat(
+                line,
+                session_id=args.session,
+                provider_id=args.provider,
+                model=cur_model,
+                reasoning_effort=cur_effort,
+            )
+            _print_result(res)
+        except Exception as e:
+            print(f"\033[31mERROR:\033[0m {e}")
+
+
+if __name__ == "__main__":
+    asyncio.run(_main())

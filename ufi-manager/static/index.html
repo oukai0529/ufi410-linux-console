@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" id="metaColorScheme" content="dark light" />
+  <meta name="theme-color" id="metaThemeColor" content="#000000" />
+  <title>UFI-410 Console</title>
+  <style>svg.ico{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;flex-shrink:0}svg.ico-sm{width:13px;height:13px}</style>
+  <link rel="stylesheet" href="/static/style.css?v=20261220k" />
+</head>
+<body>
+<!-- Monochrome Lucide-style SVG Icon Sprite (Zero external deps) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 4v16"/></symbol>
+  <symbol id="i-sms" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-phone-off" viewBox="0 0 24 24"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+  <symbol id="i-sim" viewBox="0 0 24 24"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="8" y="12" width="8" height="6" rx="1"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></symbol>
+  <symbol id="i-trending" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 3L22 20H2L12 3Z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<div class="drawer-bg" id="drawerBg" onclick="toggleDrawer(false)"></div>
+<div class="layout">
+  <!-- Unified Responsive Sidebar (Pinned on Desktop, Slide-Over Drawer on Narrow/Mobile) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg class="ico ico-sm" width="13" height="13"><use href="#i-logo"/></svg></div>
+      <div class="brand-meta">
+        <div class="brand-row">
+          <h1 id="brandName">UFI103S-410</h1>
+          <span class="status-dot" id="brandDot" title="在线"></span>
+        </div>
+        <small>MSM8916 · Debian 12</small>
+      </div>
+      <button class="btn btn-icon sidebar-close" onclick="toggleDrawer(false)" aria-label="关闭菜单"><svg class="ico ico-sm" width="13" height="13"><use href="#i-x"/></svg></button>
+    </div>
+
+    <nav class="nav" id="sideNav">
+      <div class="nav-group">概览</div>
+      <button class="nav-btn active" data-tab="dash"><svg class="ico"><use href="#i-grid"/></svg>仪表盘</button>
+
+      <div class="nav-group">蜂窝与通信</div>
+      <button class="nav-btn" data-tab="cell"><svg class="ico"><use href="#i-signal"/></svg>移动网络 &amp; 流量</button>
+      <button class="nav-btn" data-tab="sms"><svg class="ico"><use href="#i-sms"/></svg>短信中心</button>
+      <button class="nav-btn" data-tab="calls"><svg class="ico"><use href="#i-phone-off"/></svg>来电拦截</button>
+      <button class="nav-btn" data-tab="euicc"><svg class="ico"><use href="#i-sim"/></svg>eUICC / eSIM</button>
+
+      <div class="nav-group">转发与无线</div>
+      <button class="nav-btn" data-tab="fwd"><svg class="ico"><use href="#i-send"/></svg>智能转发</button>
+      <button class="nav-btn" data-tab="wifi"><svg class="ico"><use href="#i-wifi"/></svg>WiFi &amp; 热点</button>
+
+      <div class="nav-group">网络增强</div>
+      <button class="nav-btn" data-tab="dns"><svg class="ico"><use href="#i-globe"/></svg>DNS 去广告</button>
+      <button class="nav-btn" data-tab="sub"><svg class="ico"><use href="#i-layers"/></svg>代理订阅清洗</button>
+      <button class="nav-btn" data-tab="checkin"><svg class="ico"><use href="#i-check-circle"/></svg>每日自动签到</button>
+      <button class="nav-btn" data-tab="intel"><svg class="ico"><use href="#i-trending"/></svg>行情与 AI 研报</button>
+
+      <div class="nav-group">运维与开发</div>
+      <button class="nav-btn" data-tab="term"><svg class="ico"><use href="#i-term"/></svg>AI Agent &amp; 终端</button>
+      <button class="nav-btn" data-tab="sys"><svg class="ico"><use href="#i-sliders"/></svg>极客工具箱</button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button class="btn btn-sm" style="flex:1" id="btnSideTheme" onclick="toggleTheme()"><svg class="ico ico-sm" id="sideThemeIco" width="13" height="13"><use href="#i-sunrise"/></svg><span id="sideThemeTxt">自动</span></button>
+      <button class="btn btn-sm" style="flex:1" onclick="logout()"><svg class="ico ico-sm" width="13" height="13"><use href="#i-logout"/></svg>退出</button>
+    </div>
+  </aside>
+
+  <!-- Main Content Column -->
+  <div class="content-col">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="menu-trigger" onclick="toggleDrawer(true)" aria-label="打开导航菜单">
+          <svg class="ico"><use href="#i-menu"/></svg>
+        </button>
+        <h2 id="pageTitle">仪表盘</h2>
+      </div>
+      <div class="pills">
+        <span class="pill" id="topOperator"><span class="status-dot muted"></span>加载中</span>
+        <span class="pill hide-mobile" id="topSignal">信号 --</span>
+        <span class="pill hide-mobile" id="topTemp">--°C</span>
+        <button class="btn btn-icon" onclick="refreshCurrent()" title="刷新当前页面"><svg class="ico ico-sm" width="13" height="13"><use href="#i-refresh"/></svg></button>
+        <button class="btn btn-icon" id="btnTopTheme" onclick="toggleTheme()" title="主题：自动跟随日出日落（点击切换）"><svg class="ico ico-sm" id="topThemeIco" width="13" height="13"><use href="#i-sunrise"/></svg></button>
+      </div>
+    </header>
+
+    <main class="main">
+      <div id="roamBanner" class="alert-banner" style="display:none">
+        <div class="alert-banner-left">
+          <svg class="ico" style="color:var(--danger)"><use href="#i-alert"/></svg>
+          <div><b>当前处于漫游状态</b> · <span id="roamBannerText"></span></div>
+        </div>
+        <span class="pill ok" id="roamGuardBadge">防漫游硬锁保护中</span>
+      </div>
+
+      <!-- 1. DASHBOARD -->
+      <section class="section active" id="tab-dash">
+        <div class="grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>蜂窝驻网</span><svg class="ico ico-sm"><use href="#i-signal"/></svg></div>
+            <div class="stat-val" id="dOp">--</div>
+            <div class="stat-sub" id="dReg">--</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head">
+              <span>信号质量</span>
+              <span class="sig-bars" id="dSigBars">
+                <i style="height:3px"></i><i style="height:5px"></i><i style="height:8px"></i><i style="height:10px"></i><i style="height:13px"></i>
+              </span>
+            </div>
+            <div class="stat-val" id="dSig">--%</div>
+            <div class="stat-sub" id="dSigDetail">RSRP -- | Band --</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>本月蜂窝流量</span><svg class="ico ico-sm"><use href="#i-activity"/></svg></div>
+            <div class="stat-val" id="dTraffic">0 MB</div>
+            <div class="stat-sub mono" id="dSpeed">↓0 B/s · ↑0 B/s</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>短信 / 来电</span><svg class="ico ico-sm"><use href="#i-sms"/></svg></div>
+            <div class="stat-val" id="dCounts">0 / 0</div>
+            <div class="stat-sub" id="dQueue">待发 0 · 已发 0</div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-shield"/></svg><span class="card-title">快捷控制</span></div>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info">
+                <b>漫游防扣费硬锁</b>
+                <small>检测到漫游（如 giffgaff）自动禁止/切断移动数据，零流量偷跑</small>
+              </div>
+              <label class="toggle"><input type="checkbox" id="swRoamGuard" onchange="onToggleRoamGuard(this.checked)"><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info">
+                <b>移动数据拨号</b>
+                <small id="dBearerIp">未拨号</small>
+              </div>
+              <label class="toggle"><input type="checkbox" id="swMobileData" onchange="onToggleMobileData(this.checked)"><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info">
+                <b>来电自动拒接并转发</b>
+                <small>收到来电立即挂断，记录主叫号码并走转发通道推送</small>
+              </div>
+              <label class="toggle"><input type="checkbox" id="swCallReject" onchange="onQuickCallReject(this.checked)"><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-sim"/></svg><span class="card-title">基带与 SIM 详情</span></div>
+              <button class="btn btn-sm" onclick="postAction('/api/cellular/reset', {hard:false}, '基带重启中...')">重启基带</button>
+            </div>
+            <div class="kv"><span>IMEI</span><span class="kv-val"><span id="dImei">--</span><button class="copy-mini" onclick="copyById('dImei')" title="复制"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span></div>
+            <div class="kv"><span>本机号码</span><span class="kv-val"><span id="dOwnNum">--</span><button class="copy-mini" onclick="copyById('dOwnNum')" title="复制"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span></div>
+            <div class="kv"><span>SIM ICCID</span><span class="kv-val"><span id="dIccid">--</span><button class="copy-mini" onclick="copyById('dIccid')" title="复制"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span></div>
+            <div class="kv"><span>IMSI / PLMN</span><span class="kv-val" id="dImsi">--</span></div>
+            <div class="kv"><span>制式 / 频段</span><span class="kv-val" id="dTech">--</span></div>
+            <div class="kv"><span>射频信号参数</span><span class="kv-val" id="dRf">--</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-wifi"/></svg><span class="card-title">网络拓扑</span></div>
+              <span class="pill" id="dNetMode">--</span>
+            </div>
+            <div class="kv"><span>管理热点 (AP)</span><span class="kv-val" id="dApInfo">--</span></div>
+            <div class="kv"><span>上级 WiFi (STA)</span><span class="kv-val" id="dStaInfo">--</span></div>
+            <div class="kv"><span>默认出网接口</span><span class="kv-val" id="dWan">--</span></div>
+            <div class="kv"><span>USB 网卡固定 IP</span><span class="kv-val" id="dUsbIp">--</span></div>
+            <div class="kv"><span>已连接客户端</span><span class="kv-val" id="dClients">0</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-cpu"/></svg><span class="card-title">硬件、温控与闪存健康</span></div>
+              <div class="row">
+                <button class="btn btn-sm" onclick="postAction('/api/system/ntp', {}, '正在校准时间...')">校时</button>
+                <button class="btn btn-sm" onclick="postAction('/api/system/maintenance', {}, '正在清理缓存与优化闪存...')">清理缓存</button>
+              </div>
+            </div>
+            <div class="meter-row">
+              <div class="meter-head"><span>片上温度</span><span id="dTempDetail">--</span></div>
+              <div class="progress"><div id="barTemp" style="width:0%"></div></div>
+            </div>
+            <div class="meter-row">
+              <div class="meter-head"><span>内存 / ZRAM</span><span id="dMem">--</span></div>
+              <div class="progress"><div id="barMem" style="width:0%"></div></div>
+            </div>
+            <div class="meter-row">
+              <div class="meter-head"><span>eMMC 闪存</span><span id="dDisk">--</span></div>
+              <div class="progress"><div id="barDisk" style="width:0%"></div></div>
+            </div>
+            <div class="kv" style="margin-top:6px"><span>频率 / 策略</span><span class="kv-val" id="dCpu">--</span></div>
+            <div class="kv"><span>系统时间</span><span class="kv-val" id="dTime">--</span></div>
+            <div class="kv"><span>运行 / 负载</span><span class="kv-val" id="dUptime">--</span></div>
+          </div>
+        </div>
+
+        <!-- Schedule Forecast & Live Service/Process Manager -->
+        <div class="grid" style="margin-top:14px">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">未来定时脚本与任务预告</span></div>
+              <div class="row" style="gap:6px">
+                <select id="selDashHours" onchange="loadDashRuntime()" style="width:auto;min-width:86px;height:28px;min-height:28px;font-size:12px;padding:2px 8px">
+                  <option value="12">未来 12h</option>
+                  <option value="24" selected>未来 24h</option>
+                  <option value="48">未来 48h</option>
+                </select>
+                <button class="btn btn-sm" onclick="loadDashRuntime()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg></button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>触发时间</th><th>倒计时</th><th>计划任务 / 脚本</th><th>状态</th></tr></thead>
+                <tbody id="dashSchedTable"><tr><td colspan="4" class="stat-sub">加载中...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-cpu"/></svg><span class="card-title">服务与进程管理器</span></div>
+              <div class="seg-tabs" id="dashProcTabs">
+                <button class="seg-btn active" data-pmode="svc" onclick="switchDashProcMode('svc')">核心服务</button>
+                <button class="seg-btn" data-pmode="proc" onclick="switchDashProcMode('proc')">Top 进程</button>
+              </div>
+            </div>
+            <div id="dashActiveTasks" class="row" style="gap:6px;margin-bottom:10px"></div>
+            <div id="dashSvcWrap" class="table-wrap">
+              <table>
+                <thead><tr><th>服务 / 守护进程</th><th>状态</th><th>内存</th><th>操作</th></tr></thead>
+                <tbody id="dashSvcTable"><tr><td colspan="4" class="stat-sub">加载中...</td></tr></tbody>
+              </table>
+            </div>
+            <div id="dashProcWrap" class="table-wrap" style="display:none">
+              <table>
+                <thead><tr><th>PID</th><th>进程</th><th>CPU</th><th>内存</th></tr></thead>
+                <tbody id="dashProcTable"><tr><td colspan="4" class="stat-sub">加载中...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CELLULAR & TRAFFIC -->
+      <section class="section" id="tab-cell">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-signal"/></svg><span class="card-title">移动网络与频段锁定</span></div>
+            </div>
+            <div class="form-grid">
+              <label class="field">首选网络制式
+                <select id="selPrefMode">
+                  <option value="auto">自动 (4G/3G/2G 优先 4G)</option>
+                  <option value="4g">仅 4G LTE</option>
+                  <option value="3g4g">3G / 4G</option>
+                  <option value="3g">仅 3G</option>
+                  <option value="2g">仅 2G GSM</option>
+                </select>
+              </label>
+              <label class="field">LTE 硬件频段锁定 (FDD B1 / B3 / B5)
+                <select id="selBandLock">
+                  <option value="all">全频段自动 (B1 + B3 + B5 + 2G/3G)</option>
+                  <option value="b1">仅锁 Band 1 (2100MHz 电信/联通容量层)</option>
+                  <option value="b3">仅锁 Band 3 (1800MHz 移动/联通/电信主力)</option>
+                  <option value="b5">仅锁 Band 5 (850MHz 电信黄金低频穿墙)</option>
+                  <option value="b1_b3">锁 Band 1 + Band 3</option>
+                  <option value="b3_b5">锁 Band 3 + Band 5</option>
+                </select>
+              </label>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn btn-primary" onclick="applyPrefMode()">应用制式</button>
+              <button class="btn btn-secondary" onclick="applyBandLock()">锁定频段</button>
+              <button class="btn" onclick="postAction('/api/cellular/airplane', {on:true}, '正在开启飞行模式')">飞行模式</button>
+              <button class="btn" onclick="postAction('/api/cellular/airplane', {on:false}, '正在关闭飞行模式')">恢复射频</button>
+              <button class="btn btn-warn" onclick="postAction('/api/cellular/reset', {hard:false}, '基带软重启中...')">软重启基带</button>
+              <button class="btn btn-danger" onclick="postAction('/api/cellular/reset', {hard:true}, '正在热重载 MPSS 固件与 QMI 端口...')">MPSS 热恢复</button>
+            </div>
+            <hr class="divider" />
+            <label class="field">永久禁流 ICCID 黑名单（每行一个，无论是否漫游均锁死流量）
+              <textarea id="txtBlockedIccids" rows="2" placeholder="例如 giffgaff 卡的 ICCID"></textarea>
+            </label>
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm btn-primary" onclick="saveRoamBlocklist()">保存禁流黑名单</button>
+              <button class="btn btn-sm" onclick="addCurrentIccidToBlocklist()">将当前卡加入禁流</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">运营商扫描与手动选网</span></div>
+              <div class="row">
+                <button class="btn btn-sm" onclick="registerOp('auto')">恢复自动注册</button>
+                <button class="btn btn-sm btn-primary" id="btnScanOp" onclick="scanOperators()">扫描运营商</button>
+              </div>
+            </div>
+            <p class="card-desc">扫描耗时约 20–60 秒，期间会短暂中断蜂窝连接。扫描完毕后可手动指定漫游合作网。</p>
+            <div id="opScanList"><div class="stat-sub">点击右上角「扫描运营商」检索当前区域可用基站网络。</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">USSD 运营商快捷服务</span></div>
+            <div class="row">
+              <button class="btn btn-sm" onclick="quickUssd('*100#')">giffgaff 余额 (*100#)</button>
+              <button class="btn btn-sm" onclick="quickUssd('*#21#')">查询无条件呼转 (*#21#)</button>
+              <button class="btn btn-sm" onclick="cancelUssd()">结束会话</button>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <input type="text" id="inUssdCode" value="*100#" placeholder="输入 USSD 代码，如 *100# / *#21#" style="max-width:260px" class="mono" onkeydown="if(event.key==='Enter')sendUssd()" />
+            <button class="btn btn-primary btn-sm" onclick="sendUssd()">发送 USSD</button>
+          </div>
+          <div id="ussdOut" class="stat-sub">英国 giffgaff 内地漫游发送 <code>*100#</code> 可免费查询话费余额（零流量消耗）。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-sliders"/></svg><span class="card-title">接入点名称 (APN) 管理</span></div>
+            <button class="btn btn-sm btn-primary" onclick="openApnForm()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>新建 APN</button>
+          </div>
+          <div id="apnFormBox" style="display:none;margin-bottom:14px;padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-elev)">
+            <div class="form-grid">
+              <label class="field">名称<input type="text" id="apnName" placeholder="如 中国移动" /></label>
+              <label class="field">APN<input type="text" id="apnApn" placeholder="如 cmnet / 3gnet / ctlte" /></label>
+              <label class="field">用户名<input type="text" id="apnUser" /></label>
+              <label class="field">密码<input type="text" id="apnPass" /></label>
+              <label class="field">IP 协议<select id="apnIp"><option value="ipv4v6">IPv4/IPv6</option><option value="ipv4">仅 IPv4</option><option value="ipv6">仅 IPv6</option></select></label>
+              <label class="field">MCC/MNC（可选）<input type="text" id="apnMcc" placeholder="46000" /></label>
+            </div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn btn-primary btn-sm" onclick="saveApn()">保存 APN</button>
+              <button class="btn btn-sm" onclick="document.getElementById('apnFormBox').style.display='none'">取消</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>名称</th><th>APN</th><th>协议</th><th>MCCMNC</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="apnTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">移动流量监控与限额保护</span></div>
+          </div>
+          <div class="row" style="margin-bottom:14px;align-items:flex-end">
+            <label class="field" style="width:190px">月流量上限 (MB, 0=不限)<input type="number" id="inTrafficLimit" value="0" /></label>
+            <label class="row" style="height:36px;font-size:13px"><input type="checkbox" id="chkTrafficCut" /> 超额自动断网并推送告警</label>
+            <button class="btn btn-primary btn-sm" onclick="saveTrafficConfig()">保存限额</button>
+          </div>
+          <div class="chart-box" id="trafficChartWrap">
+            <div class="chart-head">
+              <span>近期每日蜂窝流量趋势（硬件 QMI WDS 精确计数）</span>
+              <div class="chart-legend">
+                <span><i class="legend-dot" style="background:var(--text)"></i>下载 RX</span>
+                <span><i class="legend-dot" style="background:var(--subtle)"></i>上传 TX</span>
+              </div>
+            </div>
+            <div id="trafficChart"></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>日期</th><th>SIM ICCID</th><th>网卡</th><th>下载 (RX)</th><th>上传 (TX)</th><th>合计</th></tr></thead>
+              <tbody id="trafficTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SMS CENTER -->
+      <section class="section" id="tab-sms">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-sms"/></svg><span class="card-title">编辑并发送短信</span></div>
+            <span class="pill pill-sq" id="smsCharStat">0 字 · 1 条</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">收件人号码（国际短信带 + 国家码，如 +44... / +86...）
+              <input type="text" id="smsTo" class="mono" placeholder="10086 或 +8613800138000" />
+            </label>
+          </div>
+          <label class="field" style="margin-top:10px">短信内容（支持中文与多段长短信）
+            <textarea id="smsBody" rows="3" placeholder="输入要发送的短信内容..." oninput="updateSmsCounter()"></textarea>
+          </label>
+          <div class="row" style="margin-top:12px">
+            <button class="btn btn-primary" id="btnSendSms" onclick="sendSms()"><svg class="ico ico-sm"><use href="#i-send"/></svg>发送短信</button>
+            <button class="btn" onclick="syncSmsNow()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>立即同步基带新短信</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-sms"/></svg><span class="card-title">短信记录</span></div>
+            <div class="row" style="flex:1;justify-content:flex-end;flex-wrap:nowrap">
+              <select id="smsDirFilter" style="width:92px;flex-shrink:0" onchange="loadSms()">
+                <option value="">全部</option><option value="in">收件箱</option><option value="out">已发送</option>
+              </select>
+              <input type="text" id="smsSearch" style="flex:1;min-width:100px;max-width:220px" placeholder="搜索号码或正文..." onkeydown="if(event.key==='Enter')loadSms()" />
+              <button class="btn btn-sm" style="flex-shrink:0" onclick="loadSms()">搜索</button>
+            </div>
+          </div>
+          <div id="smsList"></div>
+        </div>
+      </section>
+
+      <!-- 4. CALL GUARD -->
+      <section class="section" id="tab-calls">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-phone-off"/></svg><span class="card-title">来电自动拒接配置</span></div>
+          </div>
+          <div class="callout info">
+            <b>基带语音边界说明</b>：本机 <code>UFI103_CT</code> 基带支持标准 2G/3G 电路域语音（QMI Voice 2.1），但<b>不含 VoLTE / IMS 协议栈</b>。在当地仍有 2G/3G 信号时可自动挂断并推送来电号码；若当地已清退 2G/3G（纯 VoLTE），建议在运营商侧开启「漏话提醒短信」，漏接来电将经由 4G 短信渠道秒级触发转发。
+          </div>
+          <div class="switch-row">
+            <div class="switch-info">
+              <b>启用自动拒接所有来电</b>
+              <small>拒接后自动记录主叫号码并通过转发引擎推送</small>
+            </div>
+            <label class="toggle"><input type="checkbox" id="chkCallAutoReject" /><span class="slider"></span></label>
+          </div>
+          <div class="form-grid" style="margin-top:12px">
+            <label class="field">挂断延迟（毫秒，建议 300–800ms 确保读取主叫号码）
+              <input type="number" id="inCallDelay" value="500" />
+            </label>
+            <label class="field">白名单号码（每行一个，命中不自动挂断）
+              <textarea id="txtCallWhitelist" rows="2"></textarea>
+            </label>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button class="btn btn-primary" onclick="saveCallConfig()">保存来电设置</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-phone-off"/></svg><span class="card-title">来电历史记录</span></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>来电号码</th><th>处理结果</th><th>运营商/卡</th><th>转发</th><th>操作</th></tr></thead>
+              <tbody id="callTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. SMART FORWARDER -->
+      <section class="section" id="tab-fwd">
+        <div class="tabs-sub">
+          <button class="active" onclick="switchFwdSub('channels', this)">1. 转发通道</button>
+          <button onclick="switchFwdSub('rules', this)">2. 转发规则与模板</button>
+          <button onclick="switchFwdSub('queue', this)">3. 发送队列与日志</button>
+        </div>
+
+        <div id="fwd-channels">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-send"/></svg><span class="card-title">新增 / 编辑转发通道</span></div>
+              <div class="row">
+                <button class="btn btn-sm" onclick="presetSmtp('qq')">QQ 邮箱预设</button>
+                <button class="btn btn-sm" onclick="presetSmtp('163')">163 邮箱</button>
+                <button class="btn btn-sm" onclick="presetSmtp('gmail')">Gmail</button>
+              </div>
+            </div>
+            <input type="hidden" id="chId" />
+            <div class="form-grid">
+              <label class="field">通道名称<input type="text" id="chName" placeholder="如：QQ 邮箱 / PushPlus" /></label>
+              <label class="field">通道类型
+                <select id="chType" onchange="renderChannelFields()">
+                  <option value="smtp">SMTP 邮箱 (SSL / TLS 1.3)</option>
+                  <option value="webhook">自定义 Webhook (GET/POST/PUT)</option>
+                  <option value="pushplus">PushPlus (微信推送)</option>
+                  <option value="bark">Bark (iOS 推送)</option>
+                  <option value="telegram">Telegram Bot</option>
+                  <option value="feishu">飞书机器人 Webhook</option>
+                  <option value="dingtalk">钉钉机器人 Webhook</option>
+                  <option value="serverchan">Server酱 (Turbo)</option>
+                </select>
+              </label>
+              <label class="row" style="margin-top:20px;font-size:13px"><input type="checkbox" id="chEnabled" checked /> 启用该通道</label>
+            </div>
+            <div id="chDynamicFields" class="form-grid" style="margin-top:12px"></div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn btn-primary" onclick="saveChannel()">保存通道</button>
+              <button class="btn" onclick="resetChannelForm()">清空表单</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title-wrap"><span class="card-title">已配置通道</span></div></div>
+            <div id="channelList"></div>
+          </div>
+        </div>
+
+        <div id="fwd-rules" style="display:none">
+          <div class="card">
+            <div class="card-head"><div class="card-title-wrap"><span class="card-title">新增 / 编辑转发规则</span></div></div>
+            <input type="hidden" id="rlId" />
+            <div class="form-grid">
+              <label class="field">规则名称<input type="text" id="rlName" placeholder="如：全部短信与来电" /></label>
+              <label class="field">发件人过滤（逗号分隔或 re:正则）<input type="text" id="rlSender" /></label>
+              <label class="field">内容必须包含（逗号分隔或 re:正则）<input type="text" id="rlInc" /></label>
+              <label class="field">内容排除关键词（命中不转发）<input type="text" id="rlExc" /></label>
+            </div>
+            <div class="row" style="margin-top:12px;font-size:13px">
+              <span style="color:var(--muted)">触发事件：</span>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="sms_in" checked /> 收到短信</label>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="call_in" checked /> 来电拒接/记录</label>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="boot" checked /> 设备上线</label>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="sim_change" checked /> SIM/eSIM 切换</label>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="quota_alert" checked /> 流量告警</label>
+              <label class="row" style="gap:5px"><input type="checkbox" class="rl-ev" value="heartbeat" /> 定时心跳</label>
+            </div>
+            <div class="row" style="margin-top:10px;gap:5px">
+              <span class="stat-sub">点击插入变量：</span>
+              <span class="chip" onclick="insertTplVar('{{device}}')">{{device}}</span>
+              <span class="chip" onclick="insertTplVar('{{event_label}}')">{{event_label}}</span>
+              <span class="chip" onclick="insertTplVar('{{sender}}')">{{sender}}</span>
+              <span class="chip" onclick="insertTplVar('{{content}}')">{{content}}</span>
+              <span class="chip" onclick="insertTplVar('{{operator}}')">{{operator}}</span>
+              <span class="chip" onclick="insertTplVar('{{sim_iccid}}')">{{sim_iccid}}</span>
+              <span class="chip" onclick="insertTplVar('{{time}}')">{{time}}</span>
+            </div>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">标题模板<input type="text" id="rlTitle" value="[{{device}}] {{event_label}} {{sender}}" /></label>
+            </div>
+            <label class="field" style="margin-top:10px">正文模板
+              <textarea id="rlBody" rows="3">{{content}}&#10;&#10;来源: {{sender}}&#10;运营商: {{operator}} ({{sim_iccid}})&#10;时间: {{time}}</textarea>
+            </label>
+            <div class="row" style="margin-top:12px">
+              <button class="btn btn-primary" onclick="saveRule()">保存规则</button>
+              <button class="btn" onclick="resetRuleForm()">清空</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div class="card-title-wrap"><span class="card-title">生效中的规则</span></div></div>
+            <div id="ruleList"></div>
+          </div>
+        </div>
+
+        <div id="fwd-queue" style="display:none">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><span class="card-title">发送队列与投递日志</span></div>
+              <button class="btn btn-sm" onclick="loadQueue()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>刷新</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>时间</th><th>事件</th><th>通道</th><th>标题</th><th>状态</th><th>尝试</th><th>回执/错误</th><th>操作</th></tr></thead>
+                <tbody id="queueTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. eUICC / eSIM -->
+      <section class="section" id="tab-euicc">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-sim"/></svg><span class="card-title">实体 eUICC 白卡芯片信息 (GSMA SGP.22 / lpac)</span></div>
+            <button class="btn btn-primary btn-sm" onclick="loadEuicc()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>重新读取白卡</button>
+          </div>
+          <div id="euiccChipInfo" class="stat-sub">点击右上角「重新读取白卡」通过 QMI UIM APDU 扫描当前 eUICC 卡。</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-grid"/></svg><span class="card-title">卡内 eSIM Profile 列表</span></div>
+          </div>
+          <p class="card-desc">切换启用配置后，系统会自动软重启基带并重刷驻网，约 10–15 秒生效。</p>
+          <div id="euiccProfiles"></div>
+        </div>
+      </section>
+
+      <!-- 7. WIFI & HOTSPOT -->
+      <section class="section" id="tab-wifi">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-wifi"/></svg><span class="card-title">工作模式 &amp; 本地热点 (AP)</span></div>
+            </div>
+            <div class="form-grid">
+              <label class="field" style="grid-column:1/-1">网络工作模式（单射频硬件二选一，支持防失联回退）
+                <select id="selNetMode">
+                  <option value="ap_sta">智能连上级 WiFi + 断网自动回退热点（保号转发首选 · 短按 Reset 2s 强开热点）</option>
+                  <option value="ap_4g">纯 4G 随身 WiFi 热点模式（始终发射热点 192.168.68.1 · 可选共享蜂窝流量）</option>
+                </select>
+              </label>
+              <label class="field">热点名称 (SSID)<input type="text" id="inApSsid" /></label>
+              <label class="field">热点密码（WPA2 至少 8 位）
+                <div class="input-with-btn">
+                  <input type="password" id="inApPass" />
+                  <button class="btn btn-icon" type="button" onclick="togglePassVis('inApPass')" title="显示/隐藏密码"><svg class="ico ico-sm"><use href="#i-eye"/></svg></button>
+                </div>
+              </label>
+              <label class="field">2.4GHz 信道（推荐 1 / 6 / 11）
+                <select id="selApChan">
+                  <option value="1">信道 1 (2412 MHz)</option>
+                  <option value="6">信道 6 (2437 MHz)</option>
+                  <option value="11">信道 11 (2462 MHz · 推荐)</option>
+                </select>
+              </label>
+            </div>
+            <label class="row" style="margin-top:12px;font-size:13px"><input type="checkbox" id="chkApHidden" /> 隐藏 SSID 广播</label>
+            <div class="row" style="margin-top:14px">
+              <button class="btn btn-primary" onclick="saveApSettings()">应用热点与模式</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-wifi"/></svg><span class="card-title">上级 WiFi (STA 零流量转发联网)</span></div>
+              <button class="btn btn-sm btn-primary" id="btnScanWifi" onclick="scanWifi()">扫描附近 WiFi</button>
+            </div>
+            <div class="form-grid" style="margin-bottom:10px">
+              <label class="field">WiFi 名称<input type="text" id="inStaSsid" placeholder="扫描选择或手动输入" /></label>
+              <label class="field">WiFi 密码<input type="password" id="inStaPass" placeholder="输入上级 WiFi 密码" /></label>
+            </div>
+            <button class="btn btn-ok btn-sm" onclick="connectWifi()">连接上级 WiFi</button>
+            <div id="wifiScanList" style="margin-top:12px"></div>
+            <hr class="divider" />
+            <div class="stat-sub" style="margin-bottom:8px">已保存的上级 WiFi：</div>
+            <div id="savedWifiList"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-grid"/></svg><span class="card-title">已连接热点的设备 (DHCP 租约)</span></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>设备名</th><th>IP 地址</th><th>MAC 地址</th></tr></thead>
+              <tbody id="clientTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. AI AGENT (CODEX) & WEB COMMAND-LINE TERMINAL -->
+      <section class="section" id="tab-term">
+        <div class="row-between" style="margin-bottom:12px">
+          <div class="seg-tabs" id="termModeTabs">
+            <button class="seg-btn active" data-tmode="agent" onclick="switchTermMode('agent')"><svg class="ico ico-sm"><use href="#i-sparkles"/></svg>AI Agent (Codex)</button>
+            <button class="seg-btn" data-tmode="shell" onclick="switchTermMode('shell')"><svg class="ico ico-sm"><use href="#i-term"/></svg>Raw Root Shell</button>
+            <button class="seg-btn" data-tmode="providers" onclick="switchTermMode('providers')"><svg class="ico ico-sm"><use href="#i-sliders"/></svg>AI 模型与 API 密钥</button>
+          </div>
+          <span class="pill hide-mobile" id="agentCliTip">SSH 亦可用 ufi-agent 命令</span>
+        </div>
+
+        <!-- Pane A: Lightweight Codex-Style AI Agent -->
+        <div id="termPaneAgent">
+          <div class="row" style="margin-bottom:10px;gap:6px">
+            <span class="stat-sub">快捷指令：</span>
+            <span class="chip" onclick="quickAgentPrompt('查看 /opt/ufi-automations/config/market_watch.json 当前监控标的、价格报警和 SGOV 除息设置，简要汇报。')">查行情与 SGOV 配置</span>
+            <span class="chip" onclick="quickAgentPrompt('帮我把 QQQM 跌破 250 美元的价格提醒启用，并确认 JSON 格式正确。')">修改价格提醒示例</span>
+            <span class="chip" onclick="quickAgentPrompt('检查棒子当前内存、磁盘、CPU 温度以及 ufi-manager 和 adguardhome 服务运行状态。')">系统健康巡检</span>
+            <span class="chip" onclick="quickAgentPrompt('查看 /opt/ufi-automations/config/news_feeds.json 当前配置的 AI 科技新闻源列表。')">查 AI 新闻源</span>
+          </div>
+
+          <div class="agent-shell">
+            <div class="agent-toolbar">
+              <div class="row" style="gap:6px">
+                <select id="selAgentProv" onchange="onAgentProvChange()" title="选择 AI 服务商"></select>
+                <select id="selAgentModel" onchange="saveAgentPrefs()" title="选择模型"></select>
+                <select id="selAgentEffort" onchange="saveAgentPrefs()" title="推理强度">
+                  <option value="off">推理: 关闭(省流)</option>
+                  <option value="low">推理: 低 (low)</option>
+                  <option value="medium">推理: 中 (medium)</option>
+                  <option value="high">推理: 高 (high)</option>
+                </select>
+              </div>
+              <div class="row" style="gap:6px">
+                <button class="btn btn-sm" onclick="compactAgent()" title="压缩历史上下文以节省 Token">/compact</button>
+                <button class="btn btn-sm" onclick="rollbackAgent()" title="回滚最近一次 /opt/ufi-automations 修改">回滚配置</button>
+                <button class="btn btn-sm" onclick="resetAgent()" title="清空当前会话">清空</button>
+              </div>
+            </div>
+
+            <div class="agent-feed" id="agentFeed">
+              <div class="stat-sub">正在加载 AI Agent 会话...</div>
+            </div>
+
+            <div class="agent-composer">
+              <textarea id="inAgentMsg" rows="2" placeholder="直接用自然语言指挥棒子（如：给 BTC 加一个低于 42000 美元的价格提醒 / 修改每日推送时间 / 排查日志）... Enter 发送，Shift+Enter 换行" onkeydown="onAgentKey(event)"></textarea>
+              <button class="btn btn-primary" id="btnAgentSend" onclick="sendAgentMsg()" style="height:40px"><svg class="ico ico-sm"><use href="#i-send"/></svg>发送</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">自动化配置自动快照 (/opt/ufi-automations Git)</span></div>
+              <span class="stat-sub">Agent 修改配置自动提交，随时可一键回滚</span>
+            </div>
+            <div id="agentGitList" class="stat-sub mono">暂无快照记录</div>
+          </div>
+        </div>
+
+        <!-- Pane B: Raw Root Shell (100% preserved) -->
+        <div id="termPaneShell" style="display:none">
+          <div class="card" style="padding:0;overflow:hidden;border:none;background:transparent">
+            <div class="row-between" style="margin-bottom:10px">
+              <div class="row">
+                <button class="btn btn-sm" onclick="runQuickTerm('uname -a && uptime && free -m && df -h /')">系统概览</button>
+                <button class="btn btn-sm" onclick="runQuickTerm('mmcli -m any')">基带详情</button>
+                <button class="btn btn-sm" onclick="runQuickTerm('ip -br addr && ip route')">网卡与路由</button>
+                <button class="btn btn-sm" onclick="runQuickTerm('top -bn1 | head -n 20')">进程负载</button>
+                <button class="btn btn-sm" onclick="runQuickTerm('ls -la /opt/ufi-automations /opt/ufi-automations/config')">自动化目录</button>
+                <button class="btn btn-sm" onclick="runQuickTerm('journalctl -u ufi-manager -n 40 --no-pager')">服务日志</button>
+              </div>
+            </div>
+
+            <div class="term-shell">
+              <div class="term-topbar">
+                <div class="row" style="gap:10px">
+                  <div class="term-dots"><span></span><span></span><span></span></div>
+                  <span class="mono" style="font-size:12px;color:var(--muted)">root@ufi-410 — Debian 12 aarch64 Web Shell</span>
+                </div>
+                <div class="row">
+                  <select id="selTermTimeout" style="width:98px;min-height:28px;height:28px;font-size:12px;padding:2px 8px">
+                    <option value="30">超时 30s</option>
+                    <option value="90">超时 90s</option>
+                    <option value="180">超时 180s</option>
+                  </select>
+                  <button class="btn btn-sm" onclick="toggleMultiLineTerm()" id="btnTermMulti">多行脚本</button>
+                  <button class="btn btn-sm" onclick="copyTermOut()"><svg class="ico ico-sm"><use href="#i-copy"/></svg>复制</button>
+                  <button class="btn btn-sm" onclick="clearTermOut()">清屏</button>
+                </div>
+              </div>
+
+              <pre class="term-screen" id="termScreen">UFI103S-410 Web Shell (root@Debian 12 aarch64) 已就绪。
+支持纯无线 HTTP 维护（棒子插插座即可运维），亦支持 CLI Agent（ufi-agent）直接调用本机脚本与配置。
+支持 cd 目录保持、↑/↓ 历史命令；内置硬件安全护栏自动拦截 /sys/class/leds/mmc0:: 与 /sys/kernel/debug/regmap/*。
+</pre>
+
+              <div class="term-bar" id="termSingleBar">
+                <span class="term-cwd" id="termCwdBadge">root@ufi:/root#</span>
+                <input type="text" id="inTermCmd" class="term-input" placeholder="输入 Shell 命令并回车，如 ufi-cli status" onkeydown="onTermKey(event)" />
+                <button class="btn btn-primary btn-sm" id="btnTermRun" onclick="execTermCmd()"><svg class="ico ico-sm"><use href="#i-play"/></svg>执行</button>
+              </div>
+
+              <div id="termMultiBox" style="display:none;padding:12px;background:var(--bg-card);border-top:1px solid var(--border)">
+                <textarea id="txtTermScript" class="term-input" rows="5" placeholder="粘贴多行 Bash 或 python3 - << 'PY' 脚本..."></textarea>
+                <div class="row" style="margin-top:8px">
+                  <button class="btn btn-primary btn-sm" onclick="execTermCmd(true)"><svg class="ico ico-sm"><use href="#i-play"/></svg>运行多行脚本</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pane C: Swappable AI Providers & API Keys -->
+        <div id="termPaneProviders" style="display:none">
+          <div class="grid">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-sliders"/></svg><span class="card-title">已配置的 AI 服务商（支持随时热换 API Key）</span></div>
+                <button class="btn btn-sm" onclick="resetProvForm()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>新增服务商</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>名称</th><th>Base URL</th><th>密钥</th><th>操作</th></tr></thead>
+                  <tbody id="provTable"><tr><td colspan="4" class="stat-sub">加载中...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-lock"/></svg><span class="card-title" id="provFormTitle">新增 / 编辑 AI 服务商</span></div>
+              </div>
+              <input type="hidden" id="inProvId" value="" />
+              <div class="form-grid">
+                <label class="field">服务商名称<input type="text" id="inProvName" placeholder="如 DeepSeek 官方 / ChatGPT 中转站" /></label>
+                <label class="field">协议类型
+                  <select id="inProvType">
+                    <option value="deepseek">DeepSeek (支持 thinking / reasoning_effort)</option>
+                    <option value="openai">OpenAI / GPT 中转站 (兼容 /v1)</option>
+                    <option value="custom">自定义 OpenAI 兼容 API</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field" style="margin-top:8px">API Base URL（中转站请填到域名或 /v1）
+                <input type="text" id="inProvUrl" class="mono" placeholder="https://api.deepseek.com 或 https://your-relay.com/v1" />
+              </label>
+              <label class="field" style="margin-top:8px">API Key（仅存本机 SQLite，编辑留空则保留已存密钥）
+                <input type="password" id="inProvKey" class="mono" placeholder="sk-..." />
+              </label>
+              <div class="form-grid" style="margin-top:8px">
+                <label class="field">默认模型<input type="text" id="inProvDefModel" class="mono" placeholder="deepseek-flash / gpt-6.3-astra" /></label>
+                <label class="field">备选模型（逗号分隔，或保存后一键拉取）<input type="text" id="inProvModels" class="mono" placeholder="deepseek-flash,deepseek-v4-pro,deepseek-chat" /></label>
+              </div>
+              <label class="row" style="margin-top:10px;font-size:12.5px;color:var(--text-2)">
+                <input type="checkbox" id="chkProvDirect" /> 仅大陆直连（禁用海外代理兜底 — 如 fastaitoken.com、DeepSeek 必勾）
+              </label>
+              <div class="row" style="margin-top:12px">
+                <button class="btn btn-primary btn-sm" onclick="saveProvider()">保存服务商配置</button>
+                <button class="btn btn-sm" onclick="resetProvForm()">重置表单</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. SYSTEM & GEEK TOOLKIT -->
+      <section class="section" id="tab-sys">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-sliders"/></svg><span class="card-title">系统偏好、智能温控与看门狗</span></div>
+            </div>
+            <div class="form-grid">
+              <label class="field">设备标识名（出现在转发标题）<input type="text" id="inDevName" /></label>
+              <label class="field">基准 CPU 调频策略
+                <select id="selCpuGov">
+                  <option value="schedutil">schedutil（均衡推荐）</option>
+                  <option value="powersave">powersave（最凉快省电）</option>
+                  <option value="performance">performance（性能优先）</option>
+                </select>
+              </label>
+              <label class="field">空闲/待机 CPU 频率上限
+                <select id="selCpuFreq">
+                  <option value="400000">400 MHz（极低温保号待机）</option>
+                  <option value="800000">800 MHz（低温挂机推荐 · 空闲 200MHz）</option>
+                  <option value="1000000">1000 MHz（全速上限）</option>
+                </select>
+              </label>
+              <label class="field">机身三色 RGB LED 指示灯（纯数字开关，不支持渐变调光）
+                <select id="selLedMode">
+                  <option value="smart">智能 7 色多节奏状态机（推荐 · 含新短信三连闪）</option>
+                  <option value="green_beacon">绿灯省眼信标（每 4 秒轻闪 1 下 · 宿舍低存在感）</option>
+                  <option value="off">完全熄灭（零光污染）</option>
+                  <option value="heartbeat">绿色脉搏双闪（lub-dub）</option>
+                  <option value="wifi_act">绿灯 WiFi 收发活动闪烁</option>
+                  <option value="green">固定绿色常亮</option>
+                  <option value="cyan">固定青色常亮（绿+蓝）</option>
+                  <option value="blue">固定蓝色常亮</option>
+                  <option value="purple">固定紫色常亮（红+蓝）</option>
+                  <option value="yellow">固定黄色常亮（红+绿）</option>
+                  <option value="red">固定红色常亮</option>
+                  <option value="white">固定白色常亮（三色全开）</option>
+                </select>
+              </label>
+              <label class="field">定时重启 Cron（留空禁用，如 0 4 * * 0）<input type="text" id="inCronReboot" class="mono" placeholder="0 4 * * 0" /></label>
+              <label class="field">保活心跳间隔（小时）<input type="number" id="inHbHours" value="24" /></label>
+            </div>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">夜间自动熄灯开始 (HH:MM)<input type="text" id="inLedNightStart" class="mono" value="23:30" /></label>
+              <label class="field">夜间自动熄灯结束 (HH:MM)<input type="text" id="inLedNightEnd" class="mono" value="07:00" /></label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:12.5px;color:var(--text-2)">
+              <label class="row"><input type="checkbox" id="chkLedNightOff" /> 夜间自动熄灭指示灯（宿舍睡觉不晃眼，高温红灯告警仍保留）</label>
+              <label class="row"><input type="checkbox" id="chkSmartThermal" /> 启用智能动态温控（空闲 ≤800MHz 低温护卡，跑流自动睿频 1GHz，&gt;72°C 降频）</label>
+              <label class="row"><input type="checkbox" id="chkWatchdog" /> 启用 24/7 基带与 QMI 掉线看门狗自愈（掉线自动热重载 MPSS）</label>
+              <label class="row"><input type="checkbox" id="chkBootNotify" /> 开机上线推送通知</label>
+              <label class="row"><input type="checkbox" id="chkHbEnabled" /> 启用定时心跳汇报</label>
+              <label class="row"><input type="checkbox" id="chkAutoDelSms" /> 短信入库后立即清理卡内缓存（防止卡满拒收）</label>
+            </div>
+            <hr class="divider" />
+            <div class="row-between" style="margin-bottom:8px">
+              <span class="stat-sub">当前灯效：<span id="sysLedBadge" style="display:inline-flex;align-items:center;gap:6px;color:var(--text);font-weight:500">加载中...</span></span>
+              <span class="stat-sub">数字三色混光 7 色 · 节奏区分状态</span>
+            </div>
+            <div class="row" style="gap:5px">
+              <button class="btn btn-sm" onclick="testLed('green','solid')"><span class="led-dot" style="background:#10b981;color:#10b981"></span>绿常亮</button>
+              <button class="btn btn-sm" onclick="testLed('cyan','solid')"><span class="led-dot" style="background:#06b6d4;color:#06b6d4"></span>青常亮</button>
+              <button class="btn btn-sm" onclick="testLed('blue','slow_blink')"><span class="led-dot" style="background:#3b82f6;color:#3b82f6"></span>蓝慢闪</button>
+              <button class="btn btn-sm" onclick="testLed('purple','heartbeat')"><span class="led-dot" style="background:#a855f7;color:#a855f7"></span>紫双闪</button>
+              <button class="btn btn-sm" onclick="testLed('yellow','slow_blink')"><span class="led-dot" style="background:#eab308;color:#eab308"></span>黄慢闪</button>
+              <button class="btn btn-sm" onclick="testLed('red','fast_blink')"><span class="led-dot" style="background:#ef4444;color:#ef4444"></span>红急闪</button>
+              <button class="btn btn-sm" onclick="testLed('red','alt_rb')"><span class="led-dot" style="background:linear-gradient(90deg,#ef4444 50%,#3b82f6 50%);color:#ef4444"></span>红蓝交替</button>
+              <button class="btn btn-sm" onclick="testLed('white','solid')"><span class="led-dot" style="background:#e4e4e7;color:#e4e4e7"></span>白</button>
+              <button class="btn btn-sm" onclick="testLed('off','solid')">灭</button>
+            </div>
+            <div class="led-legend">
+              <div class="led-legend-item"><span class="led-dot" style="background:#10b981;color:#10b981"></span>绿常亮：上级 WiFi 在线健康</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:#06b6d4;color:#06b6d4"></span>青常亮 / 三连闪：4G 热点 / 收到新短信</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:#a855f7;color:#a855f7"></span>紫双闪 / 常亮：AI 任务中 / 漫游硬锁</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:#3b82f6;color:#3b82f6"></span>蓝慢闪 (0.9s)：本地热点待机未联网</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:#eab308;color:#eab308"></span>黄慢闪 (0.7s)：无 SIM 卡或基带自愈</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:linear-gradient(90deg,#ef4444 50%,#3b82f6 50%);color:#ef4444"></span>红蓝交替：转发队列待重试</div>
+              <div class="led-legend-item"><span class="led-dot" style="background:#ef4444;color:#ef4444"></span>红急闪 (0.14s)：高温告警（穿透熄灯）</div>
+            </div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn btn-primary" onclick="saveSysSettings()">保存系统设置</button>
+              <a class="btn" href="/api/system/backup" download><svg class="ico ico-sm"><use href="#i-download"/></svg>导出配置备份 JSON</a>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-shield"/></svg><span class="card-title">闪存免磨损留存、密码与救砖</span></div>
+            </div>
+            <p class="card-desc">已启用 <code>noatime,commit=60</code> 与纯内存 <code>journald</code>，每小时自动裁剪历史并回溯校准离线时间戳。</p>
+            <div class="form-grid">
+              <label class="field">短信保留上限（条）<input type="number" id="inSmsKeep" value="500" /></label>
+              <label class="field">来电记录上限（条）<input type="number" id="inCallKeep" value="300" /></label>
+              <label class="field">转发日志上限（条）<input type="number" id="inQueueKeep" value="300" /></label>
+              <label class="field">流量统计保留（天）<input type="number" id="inTrafDays" value="90" /></label>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <button class="btn btn-sm btn-primary" onclick="saveSysSettings()">保存留存策略</button>
+              <button class="btn btn-sm btn-ok" onclick="postAction('/api/system/maintenance', {}, '正在校时、压缩数据库并清理缓存...')">立即清理缓存 &amp; 校准时间戳</button>
+            </div>
+            <hr class="divider" />
+            <div class="form-grid">
+              <label class="field">当前管理密码<input type="password" id="inOldPwd" /></label>
+              <label class="field">新密码（至少 6 位）<input type="password" id="inNewPwd" /></label>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <button class="btn btn-sm btn-secondary" onclick="changePwd()"><svg class="ico ico-sm"><use href="#i-lock"/></svg>修改登录密码</button>
+              <button class="btn btn-sm" onclick="logout()"><svg class="ico ico-sm"><use href="#i-logout"/></svg>退出登录</button>
+            </div>
+            <hr class="divider" />
+            <div class="row">
+              <button class="btn btn-warn btn-sm" onclick="rebootDevice('normal')"><svg class="ico ico-sm"><use href="#i-power"/></svg>重启设备</button>
+              <button class="btn btn-danger btn-sm" onclick="rebootDevice('bootloader')"><svg class="ico ico-sm"><use href="#i-alert"/></svg>重启至 Fastboot 救砖模式</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">底层诊断台 &amp; AT 指令终端</span></div>
+          </div>
+          <div class="row" style="margin-bottom:10px">
+            <input type="text" id="inPingHost" value="223.5.5.5" class="mono" style="width:140px" />
+            <button class="btn btn-sm" onclick="runDiag('ping')">Ping 连通性</button>
+            <button class="btn btn-sm" onclick="runDiag('thermal')">TSENS 温度</button>
+            <button class="btn btn-sm" onclick="runDiag('ip_route')">网卡 &amp; 路由</button>
+            <button class="btn btn-sm" onclick="runDiag('mmcli')">Modem 详情</button>
+            <button class="btn btn-sm" onclick="runDiag('qmi_signal')">QMI 信号</button>
+            <button class="btn btn-sm" onclick="runDiag('qmi_cells')">基站小区</button>
+            <button class="btn btn-sm" onclick="runDiag('journal')">服务日志</button>
+            <button class="btn btn-sm" onclick="runDiag('dmesg')">内核 dmesg</button>
+          </div>
+          <div class="row" style="margin-bottom:10px;gap:5px">
+            <span class="stat-sub">快捷 AT：</span>
+            <span class="chip" onclick="quickAt('ATI')">ATI</span>
+            <span class="chip" onclick="quickAt('AT+CSQ')">AT+CSQ</span>
+            <span class="chip" onclick="quickAt('AT+COPS?')">AT+COPS?</span>
+            <span class="chip" onclick="quickAt('AT+CGDCONT?')">AT+CGDCONT?</span>
+            <span class="chip" onclick="quickAt('AT+CCFC=0,2')">AT+CCFC=0,2 (查呼转)</span>
+            <span class="chip" onclick="quickAt('AT+CNUM')">AT+CNUM (本机号)</span>
+          </div>
+          <div class="row" style="margin-bottom:10px">
+            <input type="text" id="inAtCmd" value="ATI" class="mono" placeholder="输入 AT 指令，如 AT+CSQ / AT+COPS? / AT+CGDCONT?" style="flex:1;min-width:200px" onkeydown="if(event.key==='Enter')runAtCmd()" />
+            <button class="btn btn-sm btn-primary" onclick="runAtCmd()">发送 AT 指令</button>
+          </div>
+          <pre class="code-pre" id="diagOut">点击上方诊断按钮或发送 AT 指令查看底层输出...</pre>
+        </div>
+      </section>
+
+      <!-- 10. ADGUARD HOME DNS CENTER -->
+      <section class="section" id="tab-dns">
+        <div class="grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>AdGuard Home 状态</span><svg class="ico ico-sm"><use href="#i-globe"/></svg></div>
+            <div class="stat-val" id="dnsState">--</div>
+            <div class="stat-sub tnum" id="dnsMeta">内存 -- MB · Port 53</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>累计查询 / 去广告拦截</span><svg class="ico ico-sm"><use href="#i-shield"/></svg></div>
+            <div class="stat-val tnum" id="dnsBlocked">--</div>
+            <div class="stat-sub tnum" id="dnsQStat">总查询 -- · 平均 -- ms</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>生效过滤规则</span><svg class="ico ico-sm"><use href="#i-activity"/></svg></div>
+            <div class="stat-val tnum" id="dnsRulesCnt">--</div>
+            <div class="stat-sub">纯内存查询日志 · 零闪存磨损</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>全屋路由器 DNS 指向</span><svg class="ico ico-sm"><use href="#i-wifi"/></svg></div>
+            <div class="stat-val mono" style="font-size:18px" id="dnsLanIp">--</div>
+            <div class="stat-sub"><span style="cursor:pointer;text-decoration:underline" onclick="copyById('dnsLanIp')">点击复制 IP</span> · 填入路由器 DHCP 首选 DNS</div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-shield"/></svg><span class="card-title">服务控制 &amp; 实时解析测试</span></div>
+              <a id="dnsNativeLink" href="#" target="_blank" class="btn btn-sm">打开原生控制台 (:3000)</a>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info">
+                <b>启用 AdGuard Home 接管 53 端口</b>
+                <small>开启后 dnsmasq 自动退为纯 DHCP；关闭则无缝恢复系统默认 DNS</small>
+              </div>
+              <label class="toggle"><input type="checkbox" id="swDnsService" onchange="toggleDnsService(this.checked)" /><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info">
+                <b>去广告过滤保护</b>
+                <small>临时排错时可暂停拦截，仍保留防污染加密上游解析与本地域名</small>
+              </div>
+              <label class="toggle"><input type="checkbox" id="swDnsProtect" onchange="toggleDnsProtect(this.checked)" /><span class="slider"></span></label>
+            </div>
+            <hr class="divider" />
+            <div class="row">
+              <input type="text" id="inDnsTest" value="ad.doubleclick.net" class="mono" style="flex:1;min-width:160px" placeholder="输入测试域名，如 ad.doubleclick.net / ufi.local" onkeydown="if(event.key==='Enter')runDnsTest()" />
+              <button class="btn btn-sm btn-primary" onclick="runDnsTest()">测试解析</button>
+              <button class="btn btn-sm" onclick="refreshDnsFilters()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>更新规则（含代理兜底）</button>
+            </div>
+            <div class="stat-sub mono" id="dnsTestOut" style="margin-top:8px">提示：广告域名返回 0.0.0.0 / 已拦截，正常域名走加密 DoH 返回真实 IP</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-lock"/></svg><span class="card-title">防 DNS 污染（DoH / DoT 加密上游）</span></div>
+              <button class="btn btn-sm btn-primary" onclick="saveDnsUpstream()">保存上游配置</button>
+            </div>
+            <label class="field">加密上游 DNS（每行一条，支持 https:// DoH 与 tls:// DoT）
+              <textarea id="inDnsUpstreams" rows="4" class="mono"></textarea>
+            </label>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">查询模式
+                <select id="inDnsMode">
+                  <option value="parallel">parallel（并行查询最快响应）</option>
+                  <option value="load_balance">load_balance（负载均衡）</option>
+                  <option value="fastest_addr">fastest_addr（择优最快 IP）</option>
+                </select>
+              </label>
+              <label class="field">Bootstrap 解析 DNS（每行一条）
+                <textarea id="inDnsBootstrap" rows="2" class="mono"></textarea>
+              </label>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
+                <input type="checkbox" id="chkDnssec" /> 启用 DNSSEC 校验（国内部分域名可能不兼容，默认关闭）
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-layers"/></svg><span class="card-title">去广告规则订阅（低内存精选）</span></div>
+              <span class="pill" id="dnsMemTip">建议 ≤ 20 万条</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>规则名称</th><th>条数</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="dnsFilterTable"><tr><td colspan="4" class="stat-sub">加载中...</td></tr></tbody>
+              </table>
+            </div>
+            <hr class="divider" />
+            <div class="form-grid">
+              <label class="field">规则名称<input type="text" id="inDnsFltName" placeholder="如 OISD Small" /></label>
+              <label class="field">规则 URL（支持国内镜像或代理兜底）<input type="text" id="inDnsFltUrl" class="mono" placeholder="https://..." /></label>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm btn-secondary" onclick="addDnsFilter()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>添加过滤规则</button>
+            </div>
+            <hr class="divider" />
+            <label class="field">自定义放行 / 拦截规则（如 @@||example.com^ 放行，||ad.site.com^ 拦截）
+              <textarea id="inDnsUserRules" rows="3" class="mono" placeholder="每行一条 AdGuard 语法规则"></textarea>
+            </label>
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm" onclick="saveDnsUserRules()">保存自定义规则</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-globe"/></svg><span class="card-title">自定义本地域名解析（DNS 重写）</span></div>
+            </div>
+            <div class="row" style="margin-bottom:10px">
+              <input type="text" id="inRwDom" class="mono" style="flex:1;min-width:130px" placeholder="域名如 pc.lan / nas.lan" />
+              <input type="text" id="inRwAns" class="mono" style="flex:1;min-width:130px" placeholder="目标 IP 如 192.168.1.100" />
+              <button class="btn btn-sm btn-primary" onclick="addDnsRewrite()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>添加</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>本地域名</th><th>解析目标</th><th>操作</th></tr></thead>
+                <tbody id="dnsRewriteTable"><tr><td colspan="3" class="stat-sub">暂无重写规则</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">最近 DNS 解析与拦截记录（纯内存）</span></div>
+            <button class="btn btn-sm" onclick="loadDns()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>刷新日志</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>域名</th><th>类型</th><th>客户端</th><th>结果</th><th>耗时</th></tr></thead>
+              <tbody id="dnsLogTable"><tr><td colspan="5" class="stat-sub">暂无查询记录</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. PROXY SUBSCRIPTION CLEANER -->
+      <section class="section" id="tab-sub">
+        <div class="grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>清洗存活节点</span><svg class="ico ico-sm"><use href="#i-layers"/></svg></div>
+            <div class="stat-val tnum" id="subAlive">--</div>
+            <div class="stat-sub tnum" id="subLastTime">尚未执行清洗</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>AI 洁净解锁</span><svg class="ico ico-sm"><use href="#i-shield"/></svg></div>
+            <div class="stat-val tnum" id="subAiOk">--</div>
+            <div class="stat-sub tnum" id="subAiDetail">Gemini -- · GPT -- · Claude --</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>住宅 IP / 纯净度缓存</span><svg class="ico ico-sm"><use href="#i-globe"/></svg></div>
+            <div class="stat-val tnum" id="subResCnt">--</div>
+            <div class="stat-sub tnum" id="subCacheCnt">IP 缓存 -- 条（省流防限流）</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>云端 Gist 同步 &amp; 内核</span><svg class="ico ico-sm"><use href="#i-send"/></svg></div>
+            <div class="stat-val" style="font-size:18px" id="subGistState">--</div>
+            <div class="stat-sub" id="subMihomoState">Mihomo 按需拉起 · 待机 0 MB</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-play"/></svg><span class="card-title">聚合订阅输出 &amp; 立即清洗控制</span></div>
+            <div class="row">
+              <span class="pill warn" id="subCellWarn" style="display:none">当前 4G/热点模式 · 定时静音</span>
+              <button class="btn btn-sm btn-primary" id="btnRunSubclean" onclick="runSubclean(true)"><svg class="ico ico-sm"><use href="#i-play"/></svg>立即全量清洗并同步</button>
+            </div>
+          </div>
+          <div class="kv">
+            <span>云端永久订阅（GitHub Gist · 出门可用）</span>
+            <span class="kv-val"><b class="mono" id="subGistRawUrl" style="word-break:break-all">未配置</b><button class="btn-copy" onclick="copyById('subGistRawUrl')" title="复制云端链接"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span>
+          </div>
+          <div class="kv">
+            <span>局域网本地订阅（宿舍/内网直连秒拉）</span>
+            <span class="kv-val"><b class="mono" id="subLocalUrl" style="word-break:break-all">--</b><button class="btn-copy" onclick="copyById('subLocalUrl')" title="复制本地链接"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span>
+          </div>
+          <div id="subProgBox" style="display:none;margin-top:10px">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px">
+              <span class="stat-sub" id="subProgMsg">正在清洗...</span>
+              <span class="stat-sub mono tnum" id="subProgPct">0%</span>
+            </div>
+            <div class="progress"><div class="bar-info" id="subProgBar" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-layers"/></svg><span class="card-title">机场订阅源（自动解析余量与计费方式）</span></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>名称</th><th>计费 / 余量</th><th>节点</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="subListTable"><tr><td colspan="5" class="stat-sub">加载中...</td></tr></tbody>
+              </table>
+            </div>
+            <hr class="divider" />
+            <div class="form-grid">
+              <label class="field">机场简称<input type="text" id="inSubName" placeholder="如 吹雪云 / STC" /></label>
+              <label class="field">计费类型
+                <select id="inSubBill">
+                  <option value="auto">自动识别（按到期时间）</option>
+                  <option value="traffic">按量付费（显示剩余流量）</option>
+                  <option value="time">按时付费（显示剩余天数）</option>
+                </select>
+              </label>
+            </div>
+            <label class="field" style="margin-top:8px">Clash / FlClash 订阅链接
+              <input type="text" id="inSubUrl" class="mono" placeholder="https://..." />
+            </label>
+            <div class="row" style="margin-top:8px">
+              <button class="btn btn-sm btn-primary" onclick="saveProxySub()"><svg class="ico ico-sm"><use href="#i-plus"/></svg>添加 / 更新订阅源</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-sliders"/></svg><span class="card-title">定时调度、并发与 GitHub Secret Gist 配置</span></div>
+              <button class="btn btn-sm btn-primary" onclick="saveSubcleanConfig()">保存配置</button>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><b>开启定时错峰清洗</b><small>按下方小时列表在 :05 分运行，自动避开深夜睡眠时段</small></div>
+              <label class="toggle"><input type="checkbox" id="swSubEnabled" /><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><b>4G 蜂窝 / 热点模式自动静音</b><small>检测到走 SIM 流量或开热点时跳过定时任务，防止偷跑流量</small></div>
+              <label class="toggle"><input type="checkbox" id="swSubSkipCell" /><span class="slider"></span></label>
+            </div>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">定时小时（逗号分隔，0-23）<input type="text" id="inSubHours" class="mono" placeholder="8,11,14,17,20,22" /></label>
+              <label class="field">并发探测槽位（2-8，防 OOM）<input type="number" id="inSubConc" min="2" max="8" value="6" /></label>
+              <label class="field">IP 纯净度缓存（小时）<input type="number" id="inSubCacheH" min="6" max="168" value="36" /></label>
+              <label class="field">本地订阅 Token（可留空）<input type="text" id="inSubLocalTok" class="mono" placeholder="留空则局域网免密拉取" /></label>
+            </div>
+            <hr class="divider" />
+            <div class="form-grid">
+              <label class="field">GitHub 用户名<input type="text" id="inGistUser" class="mono" placeholder="username" /></label>
+              <label class="field">Secret Gist ID<input type="text" id="inGistId" class="mono" placeholder="32位 hex ID" /></label>
+              <label class="field">Gist 文件名<input type="text" id="inGistFile" class="mono" value="clean.yaml" /></label>
+              <label class="field">PAT Token（仅 gist 权限，留空保留已存）<input type="password" id="inGistTok" class="mono" placeholder="ghp_...（已存时留空不改）" /></label>
+            </div>
+            <label class="field" style="margin-top:8px">自定义置顶分流规则（可选，每行一条 Clash 规则）
+              <textarea id="inSubRules" rows="2" class="mono" placeholder="例: DOMAIN-SUFFIX,example.com,🇭🇰 香港-稳连"></textarea>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">清洗结果节点全览（FlClash 卡片命名预览 &amp; 解锁矩阵）</span></div>
+            <div class="row">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">
+                <input type="checkbox" id="chkSubGemOnly" onchange="renderSubNodes()" /> 仅看 Gemini 解锁
+              </label>
+              <select id="selSubRegion" style="width:auto;min-width:110px" onchange="renderSubNodes()">
+                <option value="ALL">全部地区</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>清洗后节点名（FlClash 显示）</th><th>延迟</th><th>出口 IP / 纯净度</th><th>解锁（Gem / GPT / Cla / NF / Goo / GH）</th><th>机场</th></tr></thead>
+              <tbody id="subNodesTable"><tr><td colspan="5" class="stat-sub">尚未清洗或无匹配节点</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">实时执行日志</span></div>
+              <button class="btn btn-sm" onclick="pollSubLog()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>刷新日志</button>
+            </div>
+            <pre class="code-pre" id="subLiveLog">点击「立即全量清洗并同步」查看详细步骤日志...</pre>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">历史清洗记录</span></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>时间</th><th>触发</th><th>存活/Gem</th><th>Gist</th><th>耗时</th></tr></thead>
+                <tbody id="subRunsTable"><tr><td colspan="5" class="stat-sub">暂无历史记录</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12. DAILY AUTO CHECK-IN (BILIBILI + BAIDU TIEBA) -->
+      <section class="section" id="tab-checkin">
+        <div class="grid-4">
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>Bilibili 今日经验</span><svg class="ico ico-sm"><use href="#i-check-circle"/></svg></div>
+            <div class="stat-val tnum" id="ckBiliExp">-- / 65</div>
+            <div class="stat-sub tnum" id="ckBiliMeta">尚未运行 · 请先配置 Cookie</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>B站 每日任务进度</span><svg class="ico ico-sm"><use href="#i-activity"/></svg></div>
+            <div class="stat-val" style="font-size:16px" id="ckBiliTasks">--</div>
+            <div class="stat-sub" id="ckBiliExtra">直播 -- · 漫画 --</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>百度贴吧签到进度</span><svg class="ico ico-sm"><use href="#i-layers"/></svg></div>
+            <div class="stat-val tnum" id="ckTiebaStat">--</div>
+            <div class="stat-sub tnum" id="ckTiebaMeta">一键签 -- · 逐吧补签 --</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-head"><span>错峰定时与防风控</span><svg class="ico ico-sm"><use href="#i-shield"/></svg></div>
+            <div class="stat-val mono" style="font-size:17px" id="ckSchedVal">07:30 / 07:35</div>
+            <div class="stat-sub" id="ckLockNote">每日仅 1 次 · 共享 flock 排他锁</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap"><svg class="ico"><use href="#i-play"/></svg><span class="card-title">一键立即执行 &amp; 全局调度策略</span></div>
+            <div class="row">
+              <span class="pill warn" id="ckCellWarn" style="display:none">当前 4G/热点模式 · 定时静音</span>
+              <button class="btn btn-sm btn-primary" id="btnCkAll" onclick="runCheckin('all')"><svg class="ico ico-sm"><use href="#i-play"/></svg>全部立即执行</button>
+              <button class="btn btn-sm" id="btnCkTieba" onclick="runCheckin('tieba')">仅跑贴吧全吧</button>
+              <button class="btn btn-sm" id="btnCkBili" onclick="runCheckin('bili')">仅跑 B 站 65 经验</button>
+            </div>
+          </div>
+          <div class="switch-row">
+            <div class="switch-info"><b>4G 蜂窝 / 热点模式跳过定时签到</b><small>与代理清洗共享防跑流量守卫与 /tmp/ufi-heavy.lock 排他锁</small></div>
+            <label class="toggle"><input type="checkbox" id="swCkSkipCell" /><span class="slider"></span></label>
+          </div>
+          <div class="switch-row">
+            <div class="switch-info"><b>完成后推送战报（及 Cookie 失效告警）</b><small>通过「智能转发」已启用的邮箱/Webhook 通道自动通知</small></div>
+            <label class="toggle"><input type="checkbox" id="swCkPush" /><span class="slider"></span></label>
+          </div>
+          <div id="ckProgBox" style="display:none;margin-top:10px">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px">
+              <span class="stat-sub" id="ckProgMsg">正在执行...</span>
+              <span class="stat-sub mono tnum" id="ckProgPct">0%</span>
+            </div>
+            <div class="progress"><div class="bar-info" id="ckProgBar" style="width:0%"></div></div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-check-circle"/></svg><span class="card-title">Bilibili 每日 65 经验配置（2026 WBI）</span></div>
+              <span class="pill" id="ckBiliCredBadge">未配置</span>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><b>启用 B 站每日定时经验获取</b><small>登录(+5) + 观看动态视频(+5) + 分享(+5) + 投币(+50) + 直播/漫画签到</small></div>
+              <label class="toggle"><input type="checkbox" id="swBiliEn" /><span class="slider"></span></label>
+            </div>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">每日执行时间 (HH:MM)<input type="text" id="inBiliTime" class="mono" value="07:35" /></label>
+              <label class="field">每日投币目标（0-5，5 枚满 65 经验）<input type="number" id="inBiliCoins" min="0" max="5" value="5" /></label>
+              <label class="field">硬币保留底线（低于此数停止投币）<input type="number" id="inBiliReserve" min="0" max="10000" value="5" /></label>
+              <label class="field">账号 UID（自动识别，可留空）<input type="text" id="inBiliUid" class="mono" placeholder="自动读取" /></label>
+            </div>
+            <div class="row" style="margin-top:10px;gap:14px">
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="chkBiliLike" /> 投币顺带点赞</label>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="chkBiliLv6" /> 满 Lv.6 自动停投</label>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="chkBiliLive" /> 直播签到</label>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="chkBiliManga" /> 漫画签到</label>
+            </div>
+            <hr class="divider" />
+            <label class="field">方式 A：整行粘贴浏览器 Cookie（自动提取 SESSDATA / bili_jct / DedeUserID）
+              <input type="password" id="inBiliRaw" class="mono" placeholder="从 F12 Network 请求头复制整段 Cookie（留空保留已存）" />
+            </label>
+            <div class="form-grid" style="margin-top:8px">
+              <label class="field">方式 B：SESSDATA（HttpOnly）<input type="password" id="inBiliSess" class="mono" placeholder="留空保留已存" /></label>
+              <label class="field">bili_jct（CSRF）<input type="password" id="inBiliJct" class="mono" placeholder="留空保留已存" /></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-layers"/></svg><span class="card-title">百度贴吧全吧签到配置（TiebaLite 两段式）</span></div>
+              <span class="pill" id="ckTiebaCredBadge">未配置</span>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><b>启用百度贴吧每日全吧签到</b><small>自动分页拉取全部关注吧，单次重试异常，绝不漏吧</small></div>
+              <label class="toggle"><input type="checkbox" id="swTiebaEn" /><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div class="switch-info"><b>优先调用官方一键签到（msign）</b><small>参考 TiebaLite：先用官方一键签完达标贴吧，再慢速逐个补签剩余贴吧</small></div>
+              <label class="toggle"><input type="checkbox" id="swTiebaMsign" /><span class="slider"></span></label>
+            </div>
+            <div class="form-grid" style="margin-top:10px">
+              <label class="field">每日执行时间 (HH:MM)<input type="text" id="inTiebaTime" class="mono" value="07:30" /></label>
+              <label class="field">逐吧防风控间隔（秒，建议 2.0）<input type="number" id="inTiebaDelay" min="1" max="10" step="0.5" value="2.0" /></label>
+            </div>
+            <hr class="divider" />
+            <label class="field">方式 A：整行粘贴贴吧 Cookie（自动提取 BDUSS / STOKEN）
+              <input type="password" id="inTiebaRaw" class="mono" placeholder="从 F12 Network 请求头复制整段 Cookie（留空保留已存）" />
+            </label>
+            <div class="form-grid" style="margin-top:8px">
+              <label class="field">方式 B：BDUSS（必填，HttpOnly）<input type="password" id="inTiebaBduss" class="mono" placeholder="留空保留已存" /></label>
+              <label class="field">STOKEN（选填，增强一键签兼容性）<input type="password" id="inTiebaStoken" class="mono" placeholder="可选，留空保留已存" /></label>
+            </div>
+            <div class="row" style="margin-top:12px;justify-content:flex-end">
+              <button class="btn btn-sm btn-primary" onclick="saveCheckinConfig()">保存全部签到配置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">签到实时日志</span></div>
+              <button class="btn btn-sm" onclick="pollCheckinLog()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg>刷新日志</button>
+            </div>
+            <pre class="code-pre" id="ckLiveLog">保存 B 站 / 贴吧 Cookie 后，点击上方「全部立即执行」即可实测...</pre>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">历史签到记录</span></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>时间</th><th>平台</th><th>状态</th><th>摘要</th></tr></thead>
+                <tbody id="ckRunsTable"><tr><td colspan="4" class="stat-sub">暂无签到记录</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 13. MARKET MONITOR & AI FRONTIER NEWS BRIEF -->
+      <section class="section" id="tab-intel">
+        <div class="row-between" style="margin-bottom:12px">
+          <div class="seg-tabs" id="intelModeTabs">
+            <button class="seg-btn active" data-imode="market" onclick="switchIntelMode('market')"><svg class="ico ico-sm"><use href="#i-trending"/></svg>每日行情 &amp; 除息监控</button>
+            <button class="seg-btn" data-imode="news" onclick="switchIntelMode('news')"><svg class="ico ico-sm"><use href="#i-sparkles"/></svg>AI 科技前沿简报</button>
+          </div>
+          <button class="btn btn-sm" onclick="switchTab('term');switchTermMode('providers')"><svg class="ico ico-sm"><use href="#i-sliders"/></svg>管理 AI 密钥</button>
+        </div>
+
+        <!-- Intel Pane A: Daily Market Monitor + Chart + SGOV Dividend -->
+        <div id="intelPaneMarket">
+          <div class="grid-4" id="mktKpiGrid">
+            <div class="card kpi-card"><div class="kpi-head"><span>QQQM</span><svg class="ico ico-sm"><use href="#i-trending"/></svg></div><div class="stat-val tnum">--</div><div class="stat-sub">等待首次拉取</div></div>
+            <div class="card kpi-card"><div class="kpi-head"><span>SPYM</span><svg class="ico ico-sm"><use href="#i-trending"/></svg></div><div class="stat-val tnum">--</div><div class="stat-sub">等待首次拉取</div></div>
+            <div class="card kpi-card"><div class="kpi-head"><span>BTC-USD</span><svg class="ico ico-sm"><use href="#i-trending"/></svg></div><div class="stat-val tnum">--</div><div class="stat-sub">等待首次拉取</div></div>
+            <div class="card kpi-card"><div class="kpi-head"><span>ETH-USD</span><svg class="ico ico-sm"><use href="#i-trending"/></svg></div><div class="stat-val tnum">--</div><div class="stat-sub">等待首次拉取</div></div>
+          </div>
+
+          <div class="card" id="mktDivCard">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-activity"/></svg><span class="card-title">派息 / 除息日历（SGOV 等）与纯矢量走势曲线</span></div>
+              <div class="row">
+                <div class="seg-tabs" id="mktRangeTabs">
+                  <button class="seg-btn" data-days="7" onclick="setMktRange(7)">7天</button>
+                  <button class="seg-btn active" data-days="30" onclick="setMktRange(30)">30天</button>
+                  <button class="seg-btn" data-days="90" onclick="setMktRange(90)">90天</button>
+                </div>
+                <button class="btn btn-sm" id="btnMktAlerts" onclick="runMarket(false, true)">仅检提醒</button>
+                <button class="btn btn-sm btn-primary" id="btnMktRun" onclick="runMarket(true, false)"><svg class="ico ico-sm"><use href="#i-play"/></svg>立即拉取并推邮件</button>
+              </div>
+            </div>
+            <div id="mktDivBanner" class="stat-sub" style="margin-bottom:12px">点击「立即拉取并推邮件」获取 QQQM、SPYM、BTC、ETH 纯代码交互式 SVG 曲线及 SGOV 除息倒计时...</div>
+            <div class="svg-chart-grid" id="mktSvgGrid"></div>
+          </div>
+
+          <div class="grid">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-sliders"/></svg><span class="card-title">定时推送与告警轮询策略</span></div>
+                <button class="btn btn-sm btn-primary" onclick="saveMarketConfig()">保存全部行情配置</button>
+              </div>
+              <div class="switch-row">
+                <div class="switch-info"><b>开启每日行情与价格/除息监控</b><small>每日定时发送纯代码 HTML/CSS 走势图邮件（零图片附件开销），平时静默轮询报警</small></div>
+                <label class="toggle"><input type="checkbox" id="swMktEn" /><span class="slider"></span></label>
+              </div>
+              <div class="switch-row">
+                <div class="switch-info"><b>推送每日行情邮件</b><small>通过已配置的 SMTP 邮箱发送纯代码趋势图与 SGOV 除息简报</small></div>
+                <label class="toggle"><input type="checkbox" id="swMktEmail" /><span class="slider"></span></label>
+              </div>
+              <div class="switch-row">
+                <div class="switch-info"><b>4G 蜂窝 / 热点模式跳过定时拉取</b><small>与签到/订阅清洗共享省流保护与 /tmp/ufi-heavy.lock</small></div>
+                <label class="toggle"><input type="checkbox" id="swIntelSkipCell" /><span class="slider"></span></label>
+              </div>
+              <div class="form-grid" style="margin-top:10px">
+                <label class="field">每日行情邮件时间 (HH:MM)<input type="text" id="inMktTime" class="mono" value="08:10" /></label>
+                <label class="field">价格/除息静默轮询间隔（分钟）<input type="number" id="inMktAlertMin" min="10" max="360" value="30" /></label>
+              </div>
+              <hr class="divider" />
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>时间</th><th>类型</th><th>状态</th><th>摘要</th></tr></thead>
+                  <tbody id="mktRunsTable"><tr><td colspan="4" class="stat-sub">暂无执行记录</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">可扩展监控配置（供 AI Agent 直接读写）</span></div>
+                <span class="pill mono">/opt/ufi-automations/config/market_watch.json</span>
+              </div>
+              <p class="card-desc">支持随时在「AI Agent」里直接下令（如：“给 QQQM 加一个低于 260 报警”、“把 NVDA 加入走势图”），也可在此直接编辑 JSON。</p>
+              <textarea id="txtMktJson" rows="15" class="mono" style="font-size:12px"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Intel Pane B: AI & Frontier Tech News Brief -->
+        <div id="intelPaneNews" style="display:none">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title-wrap"><svg class="ico"><use href="#i-sparkles"/></svg><span class="card-title">AI 与前沿科技定时简报（低成本 · 模型密钥可热换）</span></div>
+              <div class="row">
+                <button class="btn btn-sm" id="btnNews1d" onclick="runNews(1)">生成今日 (24h)</button>
+                <button class="btn btn-sm btn-primary" id="btnNews3d" onclick="runNews(3)"><svg class="ico ico-sm"><use href="#i-play"/></svg>生成近三天并推邮箱</button>
+              </div>
+            </div>
+            <div class="grid">
+              <div>
+                <div class="switch-row">
+                  <div class="switch-info"><b>开启每日自动拉取与 AI 摘要推送</b><small>海外权威信源直连失败时自动借瞬时代理拉取，低 Token 摘要直推邮箱</small></div>
+                  <label class="toggle"><input type="checkbox" id="swNewsEn" /><span class="slider"></span></label>
+                </div>
+                <div class="switch-row">
+                  <div class="switch-info"><b>生成后推送 HTML 简报至邮箱</b><small>含核心风向、重磅动态、前瞻趋势及原始可点击信源清单</small></div>
+                  <label class="toggle"><input type="checkbox" id="swNewsEmail" /><span class="slider"></span></label>
+                </div>
+                <div class="form-grid" style="margin-top:10px">
+                  <label class="field">每日推送时间 (HH:MM)<input type="text" id="inNewsTime" class="mono" value="08:15" /></label>
+                  <label class="field">默认采集窗口
+                    <select id="selNewsWin">
+                      <option value="1">今日前沿 (24h)</option>
+                      <option value="3">近三天汇总 (72h)</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div>
+                <div class="form-grid">
+                  <label class="field">摘要 AI 服务商（随时可换）
+                    <select id="selNewsProv" onchange="onNewsProvChange()"></select>
+                  </label>
+                  <label class="field">摘要模型（推荐 deepseek-chat 最省钱）
+                    <select id="selNewsModel"></select>
+                  </label>
+                  <label class="field">推理深度
+                    <select id="selNewsEffort">
+                      <option value="off">关闭（最省额度 · 推荐）</option>
+                      <option value="low">低 (low)</option>
+                      <option value="medium">中 (medium)</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="row" style="margin-top:12px">
+                  <button class="btn btn-sm btn-primary" onclick="saveNewsConfig()">保存简报配置</button>
+                  <span class="stat-sub" id="newsLastCost">尚未运行</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-globe"/></svg><span class="card-title">最新生成简报预览</span></div>
+                <span class="pill" id="newsMetaBadge">--</span>
+              </div>
+              <div id="newsPreview" class="intel-md">
+                <p class="stat-sub">点击上方按钮立即采集 OpenAI / DeepMind / Hugging Face / MIT Tech Review / Hacker News 并生成摘要...</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap"><svg class="ico"><use href="#i-term"/></svg><span class="card-title">可信 RSS 源与关键词配置</span></div>
+                <span class="pill mono">/opt/ufi-automations/config/news_feeds.json</span>
+              </div>
+              <textarea id="txtNewsJson" rows="13" class="mono" style="font-size:12px"></textarea>
+              <hr class="divider" />
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>时间</th><th>状态</th><th>摘要 &amp; Token 消耗</th></tr></thead>
+                  <tbody id="newsRunsTable"><tr><td colspan="3" class="stat-sub">暂无执行记录</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Login Modal -->
+<div class="modal-bg" id="loginModal">
+  <div class="modal">
+    <div class="row" style="gap:10px;margin-bottom:8px">
+      <div class="brand-mark"><svg class="ico ico-sm" width="13" height="13"><use href="#i-logo"/></svg></div>
+      <div>
+        <h3 style="font-size:16px;font-weight:600;letter-spacing:-0.02em">登录 UFI-410 Console</h3>
+        <div class="stat-sub">默认账号 admin / 默认密码 admin123</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
+      <label class="field">用户名<input type="text" id="loginUser" value="admin" autocomplete="username" /></label>
+      <label class="field">密码<input type="password" id="loginPass" value="" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" /></label>
+      <button class="btn btn-primary" style="width:100%;height:38px" onclick="doLogin()">登录控制台</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="/static/app.js?v=20261220k"></script>
+</body>
+</html>

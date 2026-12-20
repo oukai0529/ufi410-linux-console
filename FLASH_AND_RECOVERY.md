@@ -1,0 +1,120 @@
+# 高通 410 (MSM8916 / UFI103S / UFI001C / UZ801) 刷机与 9008 救砖全指南 (`FLASH_AND_RECOVERY.md`)
+
+> 本指南面向**手头有同款或类似高通 410 随身 WiFi 棒子的玩家**与 **AI Agent**，完整覆盖从原厂安卓备份、Win11 驱动排坑、9008 / Fastboot 刷入 Debian 12、恢复基带到部署 `UFI-Manager` 及彻底变砖急救的全流程。
+
+---
+
+## ⚠️ 刷机前生死铁律（必看！）
+
+1. **先全盘备份！尤其是原机基带校准分区（EFS：`modemst1`、`modemst2`、`fsg`）与原机 `aboot`！**
+   - 每一根 410 棒子的 IMEI、射频校准参数都在 `modemst1` / `modemst2` / `fsg` 里。**一旦误抹且无备份，基带会永久无信号、IMEI 归零！**
+   - 严禁直接使用他人棒子的 `modemst1/2` 覆盖（会 IMEI 冲突或射频失配）。
+2. **确认主板型号与切卡 GPIO**：
+   - 拆壳看主板丝印（如 `UFI103S_V02`、`UFI001C`、`UZ801`）。
+   - `UFI103S_V02` 外置实体大卡槽由 `GPIO 0~3`（Linux `gpio512=0, 513=0, 514=1, 515=0`）模拟开关控制，且出厂 `openstick-sim-changer.service` 会抢占切回内置 eSIM 贴片卡，必须在 Debian 里 `mask` 掉它（`deploy_ufi_manager.py` 已自动处理）。
+3. **不要触碰三大内核红线**：
+   - 刷完进入 Debian 12 (Linux 6.4) 后，**绝对不要**读写 `/sys/class/leds/mmc0::/*`、`/sys/kernel/debug/regmap/0-00/registers` 或 QFPROM `0x00..0xBF`，否则会瞬间内核重启。
+
+---
+
+## 第一阶段：Windows 11 驱动环境准备（兼容内存完整性 HVCI）
+
+很多教程提供的 2016 年老版高通驱动（`qcusbser.sys`）在 **Windows 11 开启内核隔离/内存完整性（HVCI）** 时会被系统拦截，导致设备管理器出现黄色感叹号或无法识别 ADB/9008。**无需关闭内存完整性！**按以下步骤处理：
+
+1. **卸载冲突的老旧 2016 驱动**：
+   以管理员身份打开 PowerShell，运行仓库自带脚本：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\fix_win11_usb_drivers.ps1
+   ```
+2. **绑定微软原生 WinUSB 驱动（用于 9008 救砖与 ADB）**：
+   - 下载开源工具 [Zadig](https://zadig.akeo.ie/)。
+   - **进入 9008 模式**：拔下棒子 → 用卡针**按住正面 Reset 孔不放** → 插入电脑 USB 保持约 3 秒松开（指示灯不亮为正常）。
+   - 打开 Zadig → `Options` → 勾选 `List All Devices` → 下拉选中 `QHSUSB__BULK`（USB ID 确认为 **`05C6 : 9008`**）→ 右侧目标驱动选择 **`WinUSB`** → 点击 `Install Driver` / `Replace Driver`。
+   - 完成后，你的 Win11 电脑就永久具备免关 HVCI 的纯命令行 9008 读写与救砖能力！
+
+---
+
+## 第二阶段：备份原机全盘与 EFS（强烈建议！）
+
+安装开源命令行 EDL 工具 [`bkerler/edl`](https://github.com/bkerler/edl) 到 Python 虚拟环境（如 `build/tools/edl_venv`），并准备高通 MSM8916 通用引导文件 `prog_emmc_firehose_8916.mbn`（网上 OpenStick / 高通 410 刷机包均附带）：
+
+```bash
+# 1. 测试 9008 握手并读取原机分区表
+edl printgpt --loader=prog_emmc_firehose_8916.mbn
+
+# 2. 至少备份 EFS 与原机 aboot（最关键的保命文件！）
+edl r modemst1,modemst2,fsg,aboot backup_modemst1.bin,backup_modemst2.bin,backup_fsg.bin,backup_aboot.bin --loader=prog_emmc_firehose_8916.mbn
+
+# 3. 强烈建议：直接全盘备份一份完整 4GB 镜像（约 5-8 分钟）
+edl rf full_backup_4gb.bin --loader=prog_emmc_firehose_8916.mbn
+```
+> 妥善保管这份 `full_backup_4gb.bin` 和 EFS 备份在电脑本地，**切勿上传至任何网盘或公开 Git 仓库**。
+
+---
+
+## 第三阶段：准备并刷入 Debian 12 系统
+
+### 方案 A：9008 EDL 模式直刷（最稳，适用于任何系统状态或救砖）
+1. 准备一份适用于 MSM8916 410 棒子的 **OpenStick Debian 12 镜像包**（如 `103S-Debian` 或社区 Debian 12 `boot.img` + `rootfs.img` + OpenStick 14 分区 GPT + `lk2nd`）。
+2. 参考 [scripts/prepare_debian_flash.py](scripts/prepare_debian_flash.py) 整理待刷分区至 `build/flash_debian/`：
+   - **关键秘诀（使能 MPSS 基带）**：如果你原厂是 Android/OpenWRT，注意保留原机能够使能 MPSS 基带的 `aboot`（或确认 `lk2nd` 兼容你原厂基带版本），并将你自己备份的 `modemst1`、`modemst2`、`fsg` 原封不动写回对应分区！
+3. 棒子按住 Reset 键进入 `05C6:9008` 模式，执行直刷脚本（带逐分区 SHA-256 校验）：
+   ```bash
+   python scripts/flash_debian_9008.py
+   ```
+4. 刷写完毕后拔插棒子（**不按 Reset 键**）正常开机。
+
+### 方案 B：已带 `lk2nd` Fastboot 时的快速刷机
+若你的棒子已经刷过 OpenStick `lk2nd` 引导，可按住 Reset 键通电进入 Fastboot 模式（`fastboot devices` 可见），使用 [scripts/flash_debian_fastboot.py](scripts/flash_debian_fastboot.py) 刷入 `boot` 与 `rootfs` 分区。
+
+---
+
+## 第四阶段：首次上电基础配置与基带固件恢复
+
+正常插电开机约 30 秒后，电脑会识别出免驱 **USB RNDIS 网卡**（以及可选的 **WinUSB ADB 设备**）。
+
+1. **提取并还原原机 `/lib/firmware` 基带文件**：
+   - 从你自己的原机备份（Android `system/etc/firmware` 或 `modem` 分区）中提取 `mba.mbn`、`modem.b*`、`modem.mdt`、`wcnss.*` 等全部基带固件，拷贝到棒子的 `/lib/firmware/` 目录，确保权限可读。
+   - 若基带固件版本与原机不匹配，会出现无法搜网或 `qmi` 报错。
+2. **初始化基础系统环境（固定 USB MAC、SSH、lpac eUICC、Avahi）**：
+   - 参阅并执行 [scripts/provision_step1_base.py](scripts/provision_step1_base.py)（或通过 SSH 手动安装）：
+     - 在 Debian 中安装核心依赖：
+       ```bash
+       apt-get update
+       apt-get install -y python3-aiohttp python3-yaml python3-pil fonts-dejavu-core git \
+         modemmanager libqmi-utils network-manager hostapd dnsmasq avahi-daemon curl iptables
+       ```
+     - 固定 `/usr/sbin/linux-usb-gadget` 中的 RNDIS `host_addr` 与 `dev_addr`（避免每次重启 Win11 弹出新网卡并耗尽 DHCP 地址池）。
+     - 扩容 `rootfs` 至全部 eMMC 空间（`resize2fs /dev/mmcblk0p14`）。
+3. **（可选）安装网络增强组件**：
+   - **AdGuard Home (ARM64)**：从官方 Releases 下载 `AdGuardHome_linux_arm64.tar.gz` 解压至 `/opt/AdGuardHome/AdGuardHome`。
+   - **Mihomo (ARM64)**：从官方 Releases 下载 `mihomo-linux-arm64` 放至 `/usr/local/bin/mihomo` 并 `chmod +x`。
+   - **lpac v2.3.0 (eUICC)**：安装 `lpac` 及隔离目录 `libqmi 1.36` 至 `/opt/lpac/`（用于支持标准 eUICC 白卡切卡）。
+
+---
+
+## 第五阶段：一键部署 `UFI-Manager` 并验收
+
+1. 生成或配置你的 SSH 免密登录密钥（默认放于 `build/keys/ufi_ed25519`，已在 `.gitignore` 忽略）。
+2. 在电脑项目根目录运行一键流式部署脚本：
+   ```bash
+   python scripts/deploy_ufi_manager.py
+   ```
+   该脚本会自动：
+   - 规范化所有文件的 LF 换行符与当前时间戳（杜绝浏览器旧缓存）；
+   - 安装全部 systemd 服务（`ufi-sim-mux`、`ufi-modem-ready`、`ufi-net-init`、`ufi-manager`、`ufi-auto@`、`adguardhome`）；
+   - 自动 `mask` 冲突的 `openstick-sim-changer.service`；
+   - 启用根分区 `noatime,commit=60` 与纯内存 `journald`；
+   - 拉起 `ufi-manager` 并自检 `/api/health`。
+3. 浏览器打开 **`http://192.168.69.1`**（账号 `admin` / 密码 `admin123`），确认仪表盘显示运营商/信号/温度与机身绿灯/蓝灯，即大功告成！
+
+---
+
+## 第六阶段：常见故障与变砖急救
+
+| 症状 | 原因 | 急救方案 |
+|---|---|---|
+| **连错上级 WiFi 找不到棒子 IP，热点也不见了** | STA 模式正在尝试连接错误/不可达的 WiFi | **方法 1**：插电运行状态下**长按 Reset 键 2 秒**强制拉起 `UFI-410-Manager` 热点；<br>**方法 2**：直接插电脑 USB 访问固定地址 `http://192.168.69.1`。 |
+| **插入电脑 USB 有 RNDIS 网卡但 SSH/网页连不上** | 宿主机开了 Clash/FlClash TUN 劫持了私有网段，或 Windows 防火墙拦截 | 1) 在代理软件放行 `192.168.69.0/24`；<br>2) 直接运行 `python scripts/ufi_adb.py shell "ip a"`——ADB 走纯 USB 通道，**无视一切网络栈和防火墙**！ |
+| **开机读不到 SIM 卡 / 显示 `no-atr-received`** | 冷启动 SIM MUX 时序或卡槽氧化 | 在网页「移动网络」点 **「MPSS 热恢复」**，或在终端执行 `/usr/local/sbin/ufi-modem-recover.sh`（10 秒免重启热恢复）。 |
+| **刷坏内核/误删系统文件彻底不开机（真变砖）** | 软件系统损坏（9008 硬件引导永远刷不死） | 拔下棒子 → **按住 Reset 键不放**插入电脑 USB 3 秒 → 确认设备管理器出现 `QHSUSB__BULK (05C6:9008)` → 用 `edl wf full_backup_4gb.bin` 恢复黄金全盘备份，或重跑 `python scripts/flash_debian_9008.py` 即可满血复活！ |
