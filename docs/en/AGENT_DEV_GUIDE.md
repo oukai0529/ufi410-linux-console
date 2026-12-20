@@ -7,6 +7,8 @@
 
 ---
 
+Review `git status` and explicitly stage new source files meant for publication. Run `python -m unittest discover -s tests -v` and `python scripts/release.py --check --history` on a full clone. Avoid rerunning first-time provisioning on upgrades because it writes boot partitions. Migrate older checkouts to the sanitized history.
+
 ## 1. Hardware Headroom & Development Guardrails
 
 | Resource | Total Capacity | Steady-State Usage | **Available Headroom** | Guidelines |

@@ -80,6 +80,8 @@ Insert any GSMA SGP.22 compliant removable eUICC card (e.g., ECP, 5ber, 9eSIM, E
 
 - **Channels**: Multi-account **SMTP** (SSL 465 / STARTTLS 587 with presets for QQ, 163, Gmail — use app-specific passwords/auth codes, not account login passwords), custom **Webhooks** (`{{sender}}` / `{{content}}` / `{{time}}` templates), **PushPlus**, **Bark**, **Telegram Bot**, **Feishu**, **DingTalk**, and **ServerChan**.
 - **Routing Rules**: Filter by event type (`sms_in`, `call_in`, `boot`, `sim_change`, `quota_alert`, `thermal_alert`), sender pattern, and include/exclude keywords (supports `re:` regex).
+- **Multipart messages and recovery.** Processing waits for the complete SMS. With deduplication enabled, the SIM, sender, content and network timestamp identify replays. Without a reliable timestamp the local receive window applies, so later repeats are possible.
+
 - **Offline Retry Queue**: Unreachable deliveries persist in SQLite and retry automatically with exponential backoff once connectivity returns.
 
 ---

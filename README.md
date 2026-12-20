@@ -197,7 +197,7 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 | **Cellular** | **04 · Call Filter & Log** | Automatic call rejection with caller-ID logging and forwarding (compatible with CSFB-capable networks; includes hardware no-VoLTE notes & carrier missed-call SMS fallback) |
 | **Cellular** | **05 · eUICC / eSIM** | Bundled isolated `lpac v2.3.0` + `libqmi 1.36` to inspect GSMA SGP.22 removable eUICC card EID/profiles and switch active eSIM profiles directly from the web UI |
 | **Network** | **06 · Smart Forwarder** | Multi-account **SMTP** (SSL 465 / STARTTLS 587 with HTML & inline CID support), custom Webhooks, PushPlus, Bark, Telegram, Feishu, DingTalk, ServerChan; regex filters + SQLite exponential-backoff retry queue |
-| **Network** | **07 · WiFi & Hotspot** | Single-radio orchestration: connects to upstream 2.4GHz WiFi (`http://ufi.local`) for zero-cellular-cost operation, falls back to management AP `UFI-410-Manager` after 16s if unreachable; 2s Reset key forces AP rescue anytime |
+| **Network** | **07 · WiFi & Hotspot** | Single-radio orchestration: connects to upstream 2.4GHz WiFi (`http://ufi.local`) for zero-cellular-cost operation, tries the `UFI-410-Manager` AP if the 16s startup poll fails. Hold Reset for 2–3 seconds once the console is running to switch to AP mode |
 | **Enhancement** | **08 · AdGuard Home DNS** | Native ARM64 **AdGuard Home** on Port 53 (coexisting cleanly with `dnsmasq` DHCP via `port=0`), 100k+ filter rules, encrypted DoH/DoT, RAM-only query logs (zero eMMC wear), local DNS rewrites & proxy mirror fallback |
 | **Enhancement** | **09 · Proxy Sub Cleaner** | Native ARM64 **Mihomo** spawned strictly on demand and killed on exit (**0 MB idle RAM**); multi-subscription quota tracking, latency filtering, Gemini/ChatGPT/Claude/Netflix/GitHub unlock probing, 36h-cached IP purity grading, sticky `type: fallback` groups, local `/sub/clean.yaml` + GitHub Secret Gist sync |
 | **Enhancement** | **10 · Daily Auto Check-in** | **Multi-account Bilibili daily 65-EXP** (primary + unlimited secondary accounts via 2026 WBI + `buvid3` for login/watch/share/coin/manga) + **Baidu Tieba 2-stage check-in** (`TiebaLite` `msign` + slow per-forum fallback), sharing flock & cellular-mode silence guard |
@@ -251,6 +251,8 @@ Open `http://192.168.69.1` (USB) or `http://ufi.local` (LAN). Default credential
 
 ---
 
+**Access and upgrades.** If local name resolution times out, use the IPv4 address assigned by your router. Console upgrades do not require reflashing. For drifting USB addresses see the [separate USB update procedure](FLASH_AND_RECOVERY.md). Historical source and tags were sanitized. Save local work and start from a fresh clone if you have an older checkout.
+
 ## Local Auto-Screenshot & Release Pipeline
 
 All screenshot generation, secret scanning, packaging, and cloud release orchestration run **strictly on your local PC** (zero load on the dongle):
@@ -270,7 +272,8 @@ All screenshot generation, secret scanning, packaging, and cloud release orchest
 python scripts/gen_docs_screenshots.py
 
 # Run zero-secret & file-size hygiene audit only
-python scripts/release.py --check
+python -m unittest discover -s tests -v
+python scripts/release.py --check --history
 
 # Full automated minor release (auto-screenshots -> audit -> bump -> commit -> tag -> push -> GitHub Release)
 python scripts/release.py --bump minor --notes "EN summary / 中文摘要" --push

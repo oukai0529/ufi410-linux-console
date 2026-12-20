@@ -197,7 +197,7 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 | **蜂窝与通信** | **04 · 来电拦截 & 记录** | 自动拒接来电并记录来电号码推送转发（兼容支持 2G/3G CSFB 网络，附无 VoLTE 固件限制说明与补救方案） |
 | **蜂窝与通信** | **05 · eUICC / eSIM 白卡** | 内置隔离编译 `lpac v2.3.0` + `libqmi 1.36`，无需手机即可在网页读取标准 SGP.22 白卡 EID、Profile 列表并一键切换激活 eSIM |
 | **转发与无线** | **06 · 智能转发引擎** | 多邮箱 **SMTP**（SSL 465 / STARTTLS 587，兼容 QQ / 163 / Gmail，支持 HTML 富文本）、自定义 Webhook、PushPlus、Bark、Telegram、飞书、钉钉、ServerChan；关键词正则过滤 + 离线指数退避重试 |
-| **转发与无线** | **07 · WiFi & 热点** | 单射频智能调度：接电源常驻时自动连入上级 WiFi 零蜂窝流量运行（`http://ufi.local`）；断网 16s 自动切回热点 `UFI-410-Manager`；任意时刻长按 Reset 键 2 秒强开热点恢复 |
+| **转发与无线** | **07 · WiFi & 热点** | 单射频智能调度：接电源常驻时自动连入上级 WiFi 零蜂窝流量运行（`http://ufi.local`）；启动时若约 16 秒轮询未能连接则尝试热点 `UFI-410-Manager`。管理程序运行时按 Reset 2–3 秒可切回热点 |
 | **网络增强** | **08 · DNS 去广告** | 原生 ARM64 **AdGuard Home** 接管 53 端口（与 `dnsmasq` DHCP 零冲突），默认 10 万+ `anti-AD` 规则 + 阿里/腾讯 DoH/DoT 防污染、纯内存日志零闪存磨损、本地域名重写与代理兜底更新 |
 | **网络增强** | **09 · 代理订阅清洗** | 原生 ARM64 **Mihomo** 严格按需拉起、用完即杀（**待机 0 MB 内存**）；多订阅聚合提取余量、延迟初筛、Gemini/ChatGPT/Claude/Netflix/GitHub 解锁检测、36h 缓存住宅 IP 纯净度分级、粘性 `fallback` 分组，自动借活节点推送私有 GitHub Secret Gist + `/sub/clean.yaml` |
 | **网络增强** | **10 · 每日自动签到** | **Bilibili 多账号每日 65 经验**（主账号 + 任意数量附加小号，2026 WBI + `buvid3` 自动登录/观看/分享/投币/漫画）+ **百度贴吧 TiebaLite 两段式全吧签到**（官方 `msign` 一键签 + 慢速逐吧补签），共享排他锁与蜂窝模式静音守卫 |
@@ -251,6 +251,8 @@ python scripts/deploy_ufi_manager.py
 
 ---
 
+**连接与升级提示**。局域网域名解析超时，请使用路由器分配的 IPv4 地址。普通管理台升级无需重刷。已有设备的 USB 地址若不稳定，请看[USB 单独更新步骤](FLASH_AND_RECOVERY.md)。旧版源码历史和标签已清理，已有旧克隆的开发者请先保存自己的改动，从新克隆继续工作。
+
 ## 本地自动截图与一键发版流
 
 本仓库在宿主机端配置了完整的**零设备负载自动化交付流水线**（适合个人日常维护与 AI Agent 协作发版）：
@@ -270,7 +272,8 @@ python scripts/deploy_ufi_manager.py
 python scripts/gen_docs_screenshots.py
 
 # 仅执行全仓库防泄密与大文件体检（不提交不推送）
-python scripts/release.py --check
+python -m unittest discover -s tests -v
+python scripts/release.py --check --history
 
 # 一键发布新次版本（自动重截 29 张图 -> 安全体检 -> 升版 -> 提交打 tag -> 推 GitHub 发 Release）
 python scripts/release.py --bump minor --notes "EN summary / 中文摘要" --push

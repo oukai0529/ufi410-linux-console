@@ -102,6 +102,15 @@ After ~30 seconds, the host enumerates a driverless **USB RNDIS adapter** (and o
 
 ## Phase 6: Troubleshooting & Recovery
 
+### Updating an existing Debian USB setup
+
+For a normal console upgrade, follow Phase 5. The deployer verifies the entire upload, replaces files individually and preserves existing automation examples and instructions. It leaves the system USB script alone. Only update that script separately for the matching `gc` composite device if the host address drifts. Do not rerun first-time bootloader provisioning for this repair.
+
+1. Keep a verified WiFi SSH connection to the same device. Back up `/usr/sbin/linux-usb-gadget`. Check local customizations, `gc`, `adbd`, `linux-adbd-utils.service` and the `g1` layout for compatibility.
+2. Copy `scripts/linux-usb-gadget` from the verified release bundle to a new temporary file beside the installed script. Keep LF endings. Compare both SHA-256 digests, check with `sh -n`, set mode 755, run `sync`, rename into place and sync again.
+3. Over WiFi SSH run `systemctl restart linux-adbd-utils`. USB disconnects briefly. Confirm host address `192.168.69.10`, `http://192.168.69.1/api/health` and ADB. To roll back, restore the backup over WiFi and restart the same unit.
+4. If Python reports `LIBUSB_ERROR_ACCESS` while `adb devices` already lists the dongle, use `adb -s 0123456789 shell` after confirming its serial number, or use USB SSH.
+
 ### Prolonged pale blue LED and unavailable console
 
 Find the dongle's IPv4 address in the router client list. From the same LAN, open `http://<device-ip>/api/health`. If it returns `"ok": true`, open the home page by IP. The single radio stops advertising the AP once connected upstream. Direct IP access also works when name resolution fails.

@@ -5,11 +5,19 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [Unreleased]
+## [v1.1.3] - 2026-12-21
 
-- 修复启用 AdGuard Home 后冷启动互等，限制基带和网络初始化时间。上级 WiFi 连接失败时按时尝试热点回退，热点启动失败时保留 USB DHCP。
-- 重复设置外置 SIM 卡槽时保持引脚电平。局域网名称发生临时冲突时，延迟重试一次。
-- 短信与转发任务在同一 SQLite 事务中同步提交，成功后再清理卡内副本。增加启动、回退和写入失败回归测试。
+- 解除启用 AdGuard Home 后的冷启动互等，限制网络及基带初始化时间，保留 USB 管理，短时域名冲突只延迟重试一次。
+- 重复初始化时保持外置 SIM 选通。仅处理完整短信，收件与转发任务一起提交，再按设置删除卡内副本。改进断电后时钟回退、换卡和重复读取的去重判断。
+- 固定 USB 两端地址，修复 ADB 重连。既有设备可单独更新 USB 脚本，操作见刷机与恢复指南。常规管理台升级无需重新刷机。
+- 部署前校验完整上传，保留本机自动化文件。发布工具检查可达历史，个人规则留在本地。旧版源码历史及标签已重新生成，请从干净副本继续开发。应用安装附件保留原版本。
+
+### English
+
+- Removed the AdGuard Home boot deadlock, bounded network and modem initialization, preserved USB management and added a single delayed mDNS retry.
+- Kept the external SIM selected. Wait for complete SMS and commit messages with delivery jobs before optional modem deletion. Handle clock resets, SIM changes and modem replays.
+- Stabilized USB addresses and ADB reconnects. Existing systems can install the USB script separately as described in the recovery guide. Console upgrades do not require reflashing.
+- Verify uploads before installation and preserve local automation files. Release checks now cover reachable history and keep private patterns local. Earlier source history and tags were regenerated. Use a fresh clone. The original application packages were retained.
 
 ## [v1.1.2] - 2026-12-20
 

@@ -5,11 +5,12 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [Unreleased]
+## [v1.1.3] - 2026-12-21
 
-- Fixed a cold boot deadlock with AdGuard Home enabled. Bounded modem and network startup, restored timely AP fallback, and preserved USB DHCP when AP startup fails.
-- Preserved external SIM selection across repeated initialization and added a single delayed retry for transient mDNS name conflicts.
-- Commit incoming SMS and delivery jobs in one durable SQLite transaction before modem deletion. Added regression tests for startup, fallback and write failures.
+- Removed the AdGuard Home boot deadlock, bounded network and modem initialization, preserved USB management and added a single delayed mDNS retry.
+- Kept the external SIM selected. Wait for complete SMS and commit messages with delivery jobs before optional modem deletion. Handle clock resets, SIM changes and modem replays.
+- Stabilized USB addresses and ADB reconnects. Existing systems can install the USB script separately as described in the recovery guide. Console upgrades do not require reflashing.
+- Verify uploads before installation and preserve local automation files. Release checks now cover reachable history and keep private patterns local. Earlier source history and tags were regenerated. Use a fresh clone. The original application packages were retained.
 
 ## [v1.1.2] - 2026-12-20
 

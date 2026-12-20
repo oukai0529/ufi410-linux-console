@@ -7,6 +7,8 @@
 
 ---
 
+发布前用 `git status` 核对新增文件，明确暂存允许发布的新源码。使用 `python -m unittest discover -s tests -v` 和 `python scripts/release.py --check --history` 验证完整克隆。首次初始化脚本会改动引导分区，升级时不要重跑。旧克隆需迁移到清理后的历史。
+
 ## 1. 硬件算力、内存与闪存冗余评估（实测数据）
 
 | 资源维度 | 总容量 | 系统常驻占用 | **可供自动化扩展的空闲冗余** | 建议开发边界 |

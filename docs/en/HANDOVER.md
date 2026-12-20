@@ -67,9 +67,22 @@
 
 ---
 
-### Local privacy checks before release
+### 2026-12-21 USB return and v1.1.3 verification
 
-Private patterns moved to the gitignored `build/keys/release_private_patterns.json`. The scanner checks itself and reports locations without matched values. Earlier commits and tags may retain historical values. Review history, rotate affected credentials and address existing copies before publishing. This maintenance work is committed locally. The remote and previous tags were left unchanged.
+| Stage | Observed result |
+|---|---|
+| Cold boot after returning from the wall adapter to USB | Network setup finished at 18.73 s. The console and AdGuard Home started at 18.76 and 18.79 s. Avahi used `ufi.local`. Its delayed check exited successfully at 148 s. |
+| Composite USB | The kernel returned EBUSY when changing addresses after linking RNDIS. Reproduced in a temporary unbound configfs gadget and removed it. The standalone script disables the controller, unlinks RNDIS, sets the addresses, restores the link and then adds ADB. It handles stale FunctionFS mounts, waits for ADB endpoints and corrects the effective MAC before bringing up the interface. With verified WiFi SSH as a fallback, repeated connections assigned the PC `192.168.69.10`. |
+| SMS reliability | Reproduced premature multipart handling, clock rollback and cross-SIM suppression. Process only `received` messages. With deduplication enabled, use the SIM, sender, content and valid network timestamp for replays. Bound both ends of the local time window when no reliable timestamp is available. |
+| Final orderly reboot | Synced with no deliveries pending. Verified a new boot ID. Network setup took 22.62–24.40 s on the boot clock. Console and AdGuard Home started at 24.42 and 24.45 s. USB and LAN health were confirmed by about 29 s. Slot 1 was ready, LTE registered at home, WiFi had priority and green GPIO was active. ext4 recorded zero errors. SQLite integrity and foreign keys passed. SMS, settings, channel and rule counts were preserved. |
+
+**Coverage.** Sixteen boot, USB and SMS tests ran in a temporary directory on the device. Host deployment and release tests brought the total to 20. Lost upstream WiFi, modem replay, queue failure and truncated upload were simulated. No test SMS was sent. Of 31 deployment targets, 30 matched and the customized on-device automation README was preserved. Both interfaces served the expected HTML, CSS, JS, health, DNS and direct mDNS replies. Bonjour found both addresses. The Windows resolver may time out. Prefer IP access. The green LED cannot confirm that writes have completed.
+
+**Recovery.** Read the [troubleshooting guide](FLASH_AND_RECOVERY.md), then run `python -m unittest discover -s tests -v` and `python scripts/release.py --check --history`. Device backups are under `/root/ufi-before-boot-fix-20261221/`, `/root/ufi-before-rndis-20261221/`, `/root/ufi-before-sms-replay-20261221/` and `/root/ufi-before-unit-perms-20261221/`. Boot file permissions were tightened and the concrete service units passed verification. The original workstation also has a private, gitignored `build/handover-20261221/操作记录.md` with detailed procedures, hashes, recovery and publication records. Keep that directory private.
+
+### Release privacy and compatibility
+
+Keep private patterns in gitignored `build/keys/release_private_patterns.json`. Removed private rule text and personal commit email from public main and the four historical tags. Version names, application code and original binary release attachments were retained. The historical commit and tag IDs changed. Start with a fresh clone and avoid merging old history. Cached copies, old commit links and prior downloads may persist. Rotate previously exposed credentials with their issuers. Review images and content outside configured checks manually.
 
 ## 5. Mandatory Rules for Future AI Agents (Self-Sufficient Handover)
 

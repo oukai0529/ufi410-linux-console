@@ -114,6 +114,15 @@ edl rf full_backup_4gb.bin --loader=prog_emmc_firehose_8916.mbn
 
 ## 第六阶段：常见故障与变砖急救
 
+### 既有 Debian 设备更新 USB 初始化
+
+正常升级运行第五阶段的部署程序即可。它会校验收到的完整压缩包、逐文件替换并保留已有自动化示例和说明。普通升级不替换系统 USB 脚本。仅当本型号使用原有 `gc` 复合设备配置且电脑端地址漂移时，再单独处理 USB。不要为此重跑写入引导分区的首次初始化器。
+
+1. 先确认通过上级 WiFi 的 SSH 可以登录同一台设备。保留该连接，备份 `/usr/sbin/linux-usb-gadget`。检查本机定制项，确认 `gc`、`adbd`、`linux-adbd-utils.service` 和 `g1` 布局与本项目一致。
+2. 从校验过的发行包取 `scripts/linux-usb-gadget`，保留 LF 换行。上传到目标同目录的新临时文件，核对两端 SHA-256，执行 `sh -n`，将权限设为 755，执行 `sync`，用同目录重命名替换后再次同步。
+3. 在 WiFi SSH 运行 `systemctl restart linux-adbd-utils`，期间 USB 会断开。核对电脑获得 `192.168.69.10`，访问 `http://192.168.69.1/api/health`，核对 ADB。失败时通过保留的 WiFi SSH 恢复备份并重启同一单元。
+4. 如果 Python 报 `LIBUSB_ERROR_ACCESS` 且 `adb devices` 已列出设备，请直接用 `adb -s 0123456789 shell` 或 USB SSH。请先核对设备序列号。
+
 ### 通电后长时间蓝白灯，管理页不可用
 
 先用同一局域网的路由器客户端列表查 IPv4 地址，直接访问 `http://<设备IP>/api/health`。若显示 `"ok": true`，请用同一地址打开首页。上级 WiFi 连接成功后，单射频设备会关闭热点。域名解析失败时仍可用 IP。
