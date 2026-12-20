@@ -279,7 +279,7 @@ python scripts/release.py --bump minor --notes "EN summary / 中文摘要" --pus
 python scripts/release.py --bump patch --notes "EN fix / 中文修复" --skip-screenshots --push
 ```
 
-> **安全保障**：`scripts/release.py` 在提交与推送前后执行双轮体检，检测到任何 API Key、Cookie、邮箱授权码、手机号、真实 IMEI/EID、订阅链接、私钥或超过 2 MB 的文件即**强制中止**；GitHub Token 仅存于 `.gitignore` 忽略的 `build/keys/github_repo_token.txt` 中。
+> **发布前检查**。脚本扫描受 Git 跟踪的当前文本文件，包括检查脚本本身，并限制文件大小为 2 MB。个人匹配规则仅放在 Git 忽略的 `build/keys/release_private_patterns.json` 中，格式为 `[["说明", "正则表达式", false]]`，最后一项控制是否忽略大小写。请手动复核变更、图片和历史记录。删除当前版本中的敏感内容后，旧提交和标签仍可保留原文。
 
 ---
 

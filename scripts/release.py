@@ -3,10 +3,8 @@
 One-Command Automated Release & Public Cloud Sync Tool for UFI-410 Linux Console.
 
 Safety-First Design:
-  - Performs an ironclad secret & personal-data audit across EVERY tracked file before
-    allowing any commit, tag, or push (blocks API keys, cookies, SMTP auth codes, emails,
-    phone numbers, real IMEIs/EIDs/ICCIDs, WiFi passwords, airport URLs, private keys,
-    and large binary dumps).
+  - Checks tracked text files for known secret formats and optional local rules.
+    Never store private examples in this script. Review changes before publishing.
   - Publishes ONLY via the sanitized public branch `main` (never leaks private local
     development history from legacy branches).
   - Pushing a `vX.Y.Z` tag automatically triggers `.github/workflows/release.yml` to build
@@ -34,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / "VERSION"
 CHANGELOG_FILE = ROOT / "CHANGELOG.md"
 TOKEN_FILE = ROOT / "build" / "keys" / "github_repo_token.txt"
+PRIVATE_PATTERNS = ROOT / "build" / "keys" / "release_private_patterns.json"
 
 # Strict patterns that MUST NEVER appear in any tracked public file
 SECRET_PATTERNS = [
@@ -46,6 +45,8 @@ SECRET_PATTERNS = [
 
 FORBIDDEN_FILES = {
     "提示词.txt",
+    PRIVATE_PATTERNS.name,
+    TOKEN_FILE.name,
 }
 MAX_FILE_BYTES = 2 * 1024 * 1024  # 2 MB safety cap for tracked files
 
@@ -67,14 +68,28 @@ def run_git(*args: str, check: bool = True, capture: bool = True, env: dict | No
 
 
 def get_tracked_files() -> list[str]:
-    out = run_git("ls-files").stdout.splitlines()
-    return [line.strip().strip('"') for line in out if line.strip()]
+    return [path for path in run_git("ls-files", "-z").stdout.split("\0") if path]
 
 
 def audit_tree(files: list[str] | None = None) -> list[str]:
     """Scans every file in the public tree for secrets, personal info, forbidden files, or oversized binaries."""
     targets = files if files is not None else get_tracked_files()
     errors: list[str] = []
+    patterns = list(SECRET_PATTERNS)
+    if PRIVATE_PATTERNS.exists():
+        try:
+            rules = json.loads(PRIVATE_PATTERNS.read_text(encoding="utf-8"))
+            if not isinstance(rules, list):
+                raise ValueError
+            for entry in rules:
+                if not isinstance(entry, list) or len(entry) != 3:
+                    raise ValueError
+                _, expr, ignore_case = entry
+                if not isinstance(expr, str) or not expr or not isinstance(ignore_case, bool):
+                    raise ValueError
+                patterns.append(("local rule", re.compile(expr, re.I if ignore_case else 0)))
+        except (OSError, ValueError, TypeError, re.error):
+            return ["[INVALID] Check local release rules in build/keys"]
     for rel in targets:
         if os.path.basename(rel) in FORBIDDEN_FILES or rel in FORBIDDEN_FILES:
             errors.append(f"[FORBIDDEN_FILE] {rel}")
@@ -86,19 +101,19 @@ def audit_tree(files: list[str] | None = None) -> list[str]:
         if sz > MAX_FILE_BYTES:
             errors.append(f"[TOO_LARGE] {rel} ({sz / 1048576:.2f} MB > 2 MB)")
             continue
-        # Do not scan this script's own regex literal definitions or binary image assets
-        if rel.replace("\\", "/") == "scripts/release.py":
-            continue
+        # All tracked text, including this script, is subject to the same checks.
         if fp.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bin", ".img", ".tar", ".gz"}:
             continue
         try:
             txt = fp.read_text(encoding="utf-8", errors="ignore")
-        except Exception:
+        except OSError:
+            errors.append(f"[UNREADABLE] {rel}")
             continue
-        for label, pat in SECRET_PATTERNS:
+        for label, pat in patterns:
             m = pat.search(txt)
             if m:
-                errors.append(f"[SECRET:{label}] {rel} -> matched '{m.group(0)[:18]}...'")
+                line = txt.count("\n", 0, m.start()) + 1
+                errors.append(f"[SECRET:{label}] {rel} (line {line})")
     return errors
 
 
@@ -239,7 +254,7 @@ def main():
         for e in errs:
             print("  -", e, file=sys.stderr)
         sys.exit(1)
-    print(f"[audit] PASS: 0 secrets, 0 personal leaks across {len(get_tracked_files())} tracked files.")
+    print(f"[audit] PASS: no configured rule matched in {len(get_tracked_files())} tracked files.")
     if args.check:
         return
 

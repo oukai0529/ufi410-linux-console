@@ -67,6 +67,10 @@
 
 ---
 
+### Local privacy checks before release
+
+Private patterns moved to the gitignored `build/keys/release_private_patterns.json`. The scanner checks itself and reports locations without matched values. Earlier commits and tags may retain historical values. Review history, rotate affected credentials and address existing copies before publishing. This maintenance work is committed locally. The remote and previous tags were left unchanged.
+
 ## 5. Mandatory Rules for Future AI Agents (Self-Sufficient Handover)
 
 1. **Branch & Secret Hygiene**:

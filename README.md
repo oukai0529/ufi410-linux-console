@@ -279,7 +279,7 @@ python scripts/release.py --bump minor --notes "EN summary / 中文摘要" --pus
 python scripts/release.py --bump patch --notes "EN fix / 中文修复说明" --skip-screenshots --push
 ```
 
-> **Security Guarantee**: `scripts/release.py` aborts any commit/push if API keys, cookies, SMTP auth codes, phone numbers, IMEIs/EIDs, subscription URLs, private keys, or files `> 2 MB` are detected. Your GitHub token lives strictly in gitignored `build/keys/github_repo_token.txt`.
+> **Pre-release checks**. The script checks current tracked text files, including itself, and enforces a 2 MB file limit. Keep private patterns only in the gitignored `build/keys/release_private_patterns.json` using `[["description", "regular expression", false]]`. The last field controls case-insensitive matching. Review changes, images and history manually. Older commits and tags can retain sensitive text removed from the current revision.
 
 ---
 
