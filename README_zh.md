@@ -199,7 +199,7 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 | **转发与无线** | **06 · 智能转发引擎** | 多邮箱 **SMTP**（SSL 465 / STARTTLS 587，兼容 QQ / 163 / Gmail，支持 HTML 富文本）、自定义 Webhook、PushPlus、Bark、Telegram、飞书、钉钉、ServerChan；关键词正则过滤 + 离线指数退避重试 |
 | **转发与无线** | **07 · WiFi & 热点** | 单射频智能调度：接电源常驻时自动连入上级 WiFi 零蜂窝流量运行（`http://ufi.local`）；启动时若约 16 秒轮询未能连接则尝试热点 `UFI-410-Manager`。管理程序运行时按 Reset 2–3 秒可切回热点 |
 | **网络增强** | **08 · DNS 去广告** | 原生 ARM64 **AdGuard Home** 接管 53 端口（与 `dnsmasq` DHCP 零冲突），默认 10 万+ `anti-AD` 规则 + 阿里/腾讯 DoH/DoT 防污染、纯内存日志零闪存磨损、本地域名重写与代理兜底更新 |
-| **网络增强** | **09 · 代理订阅清洗** | 原生 ARM64 **Mihomo** 严格按需拉起、用完即杀（**待机 0 MB 内存**）；多订阅聚合提取余量、延迟初筛、Gemini/ChatGPT/Claude/Netflix/GitHub 解锁检测、36h 缓存住宅 IP 纯净度分级、粘性 `fallback` 分组，自动借活节点推送私有 GitHub Secret Gist + `/sub/clean.yaml` |
+| **网络增强** | **09 · 代理订阅清洗** | ARM64 **Mihomo** 按需运行，聚合多订阅，检测延迟与服务可用性，缓存 IP 评级 36 小时。所有代理流量跟随 `🚀 节点选择`，支持地区内稳连或手动指定节点。同步至 GitHub Secret Gist 和 `/sub/clean.yaml` |
 | **网络增强** | **10 · 每日自动签到** | **Bilibili 多账号每日 65 经验**（主账号 + 任意数量附加小号，2026 WBI + `buvid3` 自动登录/观看/分享/投币/漫画）+ **百度贴吧 TiebaLite 两段式全吧签到**（官方 `msign` 一键签 + 慢速逐吧补签），共享排他锁与蜂窝模式静音守卫 |
 | **网络增强** | **11 · 行情与 AI 研报** | ① **纯矢量 SVG 行情 & SGOV 除息**：国内直连零限流（新浪美股 + Binance Vision），默认追踪 `QQQM/SPYM/BTC/ETH/SGOV`，网页纯 SVG 交互曲线（`7D/30D/90D`）+ 纯 HTML/CSS 邮件走势图，零光栅图内存/闪存开销；② **低成本 AI 科技前沿简报**：OpenAI / DeepMind / HF / MIT / HN / Ars 权威源，默认 DeepSeek 单次 ~1.5k tokens 生成 `24h/72h` 中文前瞻简报直推邮箱 |
 | **运维与开发** | **12 · AI Agent & 终端** | 纯 Python 零 Node.js（待机 0 MB），网页三段切换（`AI Agent (Codex)` / `Raw Root Shell` / `AI 模型与 API 密钥`）+ SSH `ufi-agent` 命令；支持多服务商热换、**仅大陆直连保护 (`direct_only`)**、模型与推理深度切换（`off/low/medium/high`）、5 安全本机工具、`/compact` 压缩与 `/opt/ufi-automations` Git 快照回滚 |

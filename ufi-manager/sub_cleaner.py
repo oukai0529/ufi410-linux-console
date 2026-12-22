@@ -21,7 +21,7 @@ Architecture Highlights:
   - Strategy Groups (Anti-Ban Design):
       * Mainstream auto-failover groups use `type: fallback` (NEVER `url-test`) to keep IP sticky!
       * All regions also get full manual `type: select` groups preserving low-multiplier download nodes.
-      * Top-level `🤖 AI 专用` group decouples AI traffic (Gemini/ChatGPT/Claude) from bulk downloads.
+      * All proxied traffic goes through the single top-level `🚀 节点选择` group.
   - GFW-Proof Cloud Sync: Uploads clean.yaml to GitHub Secret Gist through the running Mihomo's
     just-verified GitHub-reachable live node (with multi-node retry + direct fallback).
 """
@@ -300,6 +300,40 @@ def _extract_proxies_from_text(text: str) -> list[dict]:
         except Exception:
             pass
     return []
+
+
+def _build_routing(fallback_groups, manual_groups, custom_rules=""):
+    """Keep regional groups intact and use one selector for all proxy decisions."""
+    selector = "🚀 节点选择"
+    regions = fallback_groups + manual_groups
+    main = {
+        "name": selector,
+        "type": "select",
+        "proxies": [group["name"] for group in regions] + ["DIRECT"],
+    }
+    rules = []
+    for line in custom_rules.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        # Keep pinned direct/block rules. Old group or node targets follow the selector.
+        fields = line.split(",")
+        # Work from the right so commas inside AND/OR expressions stay intact.
+        target = len(fields) - 1
+        while target > 2 and fields[target].strip().lower() in {"no-resolve", "src", "dst"}:
+            target -= 1
+        if target > 0 and fields[target].strip() not in {
+            "DIRECT", "REJECT", "REJECT-DROP", "REJECT-TINYGIF", "REJECT-NO-DROP", "PASS",
+        }:
+            fields[target] = selector
+        rules.append(",".join(fields))
+    rules.extend([
+        "GEOSITE,private,DIRECT",
+        "GEOSITE,cn,DIRECT",
+        "GEOIP,CN,DIRECT,no-resolve",
+        f"MATCH,{selector}",
+    ])
+    return [main] + regions, rules
 
 
 class SubCleaner:
@@ -1262,8 +1296,6 @@ class SubCleaner:
             used_names = set()
             manual_groups = []
             fallback_groups = []
-            ai_fallback_names = []
-            all_fallback_names = []
             nodes_report = []
 
             for reg in ordered_regions:
@@ -1337,51 +1369,9 @@ class SubCleaner:
                             "url": "https://www.gstatic.com/generate_204",
                             "interval": 300,
                         })
-                        all_fallback_names.append(fb_name)
-                        if reg != "HK":
-                            ai_fallback_names.append(fb_name)
 
-            manual_group_names = [g["name"] for g in manual_groups]
-            if not ai_fallback_names:
-                ai_fallback_names = all_fallback_names[:3] or manual_group_names[:3] or ["DIRECT"]
-
-            top_groups = [
-                {
-                    "name": "🚀 节点选择",
-                    "type": "select",
-                    "proxies": ["🤖 AI 专用"] + all_fallback_names + manual_group_names + ["DIRECT"],
-                },
-                {
-                    "name": "🤖 AI 专用",
-                    "type": "select",
-                    "proxies": ai_fallback_names + [n for n in manual_group_names if "香港" not in n][:4],
-                },
-            ]
-
-            custom_rules = [
-                line.strip()
-                for line in str(self.db.get_setting("subclean_custom_rules", "") or "").splitlines()
-                if line.strip() and not line.strip().startswith("#")
-            ]
-            rules = (
-                custom_rules
-                + [
-                    # 1. AI Services -> Sticky Clean Auto-Failover Group
-                    "GEOSITE,google-gemini,🤖 AI 专用",
-                    "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 专用",
-                    "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 专用",
-                    "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 专用",
-                    "DOMAIN-SUFFIX,labs.google,🤖 AI 专用",
-                    "GEOSITE,openai,🤖 AI 专用",
-                    "GEOSITE,anthropic,🤖 AI 专用",
-                    "DOMAIN-SUFFIX,claude.ai,🤖 AI 专用",
-                    # 2. Private LAN & China Direct (Zero Proxy Overhead)
-                    "GEOSITE,private,DIRECT",
-                    "GEOSITE,cn,DIRECT",
-                    "GEOIP,CN,DIRECT,no-resolve",
-                    # 3. Catch-all
-                    "MATCH,🚀 节点选择",
-                ]
+            groups, rules = _build_routing(
+                fallback_groups, manual_groups, str(self.db.get_setting("subclean_custom_rules", "") or "")
             )
 
             clean_doc = {
@@ -1396,7 +1386,7 @@ class SubCleaner:
                 "geo-auto-update": True,
                 "geo-update-interval": 24,
                 "proxies": final_proxies,
-                "proxy-groups": top_groups + fallback_groups + manual_groups,
+                "proxy-groups": groups,
                 "rules": rules,
             }
 
@@ -1405,7 +1395,7 @@ class SubCleaner:
             yaml_header = (
                 f"# UFI-410 Cleaned Clash/Mihomo Subscription\n"
                 f"# Generated: {gen_time} | Alive: {len(final_proxies)}/{total_raw} | Gemini OK: {gemini_ok_cnt}\n"
-                f"# Strategy: Mainstream fallback (sticky IP) + Full-region manual select + AI split rules\n"
+                f"# Strategy: Mainstream fallback (sticky IP) + Full-region manual select + One proxy exit\n"
             )
             yaml_body = yaml_header + yaml.safe_dump(clean_doc, allow_unicode=True, sort_keys=False)
 

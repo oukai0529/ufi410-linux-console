@@ -108,7 +108,11 @@ Insert any GSMA SGP.22 compliant removable eUICC card (e.g., ECP, 5ber, 9eSIM, E
 
 1. Add one or more Clash / FlClash / Base64 subscription URLs (quota & expiry headers are parsed automatically).
 2. Optional: Configure a GitHub **Secret Gist** (`clean.yaml`) + a `gist`-scoped PAT (stored only in local SQLite) for remote syncing, or subscribe directly on LAN via `http://ufi.local/sub/clean.yaml`.
-3. **On-Demand Execution (0 MB Idle RAM)**: Spawns native ARM64 Mihomo across 6 parallel probe slots, tests latency, Gemini / ChatGPT / Claude / Netflix / Google / GitHub unlock status, and 36h-cached exit-IP purity, generates sticky `type: fallback` regional groups + an AI-dedicated group, pushes to Gist via a freshly verified live node, and terminates Mihomo immediately.
+3. **Run the cleaner**. Mihomo runs on demand with six probe slots. The cleaner tests latency and service availability and caches exit IP ratings for 36 hours. Results for Gemini, ChatGPT, Claude and other services inform node labels, ranking and fallback eligibility. It builds regional groups, syncs to Gist through a working node and stops Mihomo.
+4. **Choose an exit in your client**. Refresh the subscription, enable rule mode and choose a region under `🚀 节点选择`. Close existing connections and reopen the sites after switching.
+   - Choose `🇺🇸 美国-稳连` for automatic failover within the US group.
+   - Choose `🇯🇵 日本-手动`, then select a specific node inside that group. All new proxied connections, including AI services, use that node.
+   - Local and Chinese destinations retain their default direct rules. Custom direct and block rules still apply. Any proxy targets in custom rules follow the main selector. Client-side overrides can change the result.
 
 ---
 

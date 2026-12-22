@@ -5,6 +5,10 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [Unreleased]
+
+- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available. Refresh the subscription and reconnect.
+
 ## [v1.1.3] - 2026-12-21
 
 - Removed the AdGuard Home boot deadlock, bounded network and modem initialization, preserved USB management and added a single delayed mDNS retry.

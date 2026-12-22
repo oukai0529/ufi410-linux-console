@@ -5,6 +5,11 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [Unreleased]
+
+- 清洗订阅移除独立 AI 组及八条站点分流规则。所有代理连接跟随 `🚀 节点选择`。保留局域网和国内直连、地区内故障切换、手动选点和服务检测。更新订阅后请重连。
+- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available. Refresh the subscription and reconnect.
+
 ## [v1.1.3] - 2026-12-21
 
 - 解除启用 AdGuard Home 后的冷启动互等，限制网络及基带初始化时间，保留 USB 管理，短时域名冲突只延迟重试一次。

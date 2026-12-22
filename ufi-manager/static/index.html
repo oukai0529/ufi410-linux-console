@@ -1241,8 +1241,8 @@
               <label class="field">Gist 文件名<input type="text" id="inGistFile" class="mono" value="clean.yaml" /></label>
               <label class="field">PAT Token（仅 gist 权限，留空保留已存）<input type="password" id="inGistTok" class="mono" placeholder="ghp_...（已存时留空不改）" /></label>
             </div>
-            <label class="field" style="margin-top:8px">自定义置顶分流规则（可选，每行一条 Clash 规则）
-              <textarea id="inSubRules" rows="2" class="mono" placeholder="例: DOMAIN-SUFFIX,example.com,🇭🇰 香港-稳连"></textarea>
+            <label class="field" style="margin-top:8px">自定义置顶规则（每行一条，直连和拦截保留，代理统一跟随「🚀 节点选择」）
+              <textarea id="inSubRules" rows="2" class="mono" placeholder="例: DOMAIN-SUFFIX,example.com,DIRECT"></textarea>
             </label>
           </div>
         </div>

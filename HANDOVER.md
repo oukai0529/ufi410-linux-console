@@ -100,7 +100,7 @@
   - [x] **多机场代理订阅聚合清洗中心 + GitHub Secret Gist 云端同步 (`sub_cleaner.py`)**：
     - 部署原生 ARM64 **Mihomo v1.19.35**（`/usr/local/bin/mihomo`），严格**按需拉起、用完即杀（待机 0 MB 内存）**，使用全局排他锁 `/tmp/ufi-heavy.lock` 与 6 槽位独立监听（`17900..17905`）避免并发冲突和 OOM，并支持 4G 蜂窝/热点模式定时任务自动静音防跑流量。
     - 完整三阶段流水线：① 多订阅拉取 + `Subscription-Userinfo` 按量/按时余量提取 + 失效域名推送告警；② Mihomo 延迟初筛；③ 参考 FlClash / `subs-check` 检测 **Gemini（兼容 64KB CSP 头精准识别地区受限 `Gem区限` vs 解锁）**、**ChatGPT**、**Claude**、**Netflix**、**Google**、**GitHub**、**YouTube**，并结合 `my.ippure.com/v1/info` + **SQLite 36h 出口 IP 纯净度缓存**标注 `宅·优 / 机·良` 等级。
-    - 按 FlClash 双列卡片紧凑命名，输出 `🚀 节点选择` + `🤖 AI 专用` + **5 个主流 `type: fallback` 防风控粘性稳连组**（台/美/日/狮/港）+ **全地区 `type: select` 手动组** + 极简 `GEOSITE/GEOIP` 分流规则，洗完直接通过刚测通的活节点推送至私有 GitHub Secret Gist（同时开放局域网 `/sub/clean.yaml`）。
+    - 按 FlClash 双列卡片紧凑命名。由 `🚀 节点选择` 统一选择地区稳连组（台/美/日/狮/港中符合条件的 `fallback` 组）或任一地区的 `select` 手动组。保留局域网、国内直连。清洗结果同步至 GitHub Secret Gist 和局域网 `/sub/clean.yaml`。
     - 真机 4 机场全量实测通过：去重 `159` → 存活 `138` → Gemini 解锁 `40`（精准甄别出送中 `CHN` 的台湾住宅 IP 并移出稳连组）、ChatGPT `118`、Claude `117`、住宅 IP `14`、全部 `5` 稳连 + `8` 手动组生成成功，通过活节点自动推送 Secret Gist 成功，Mihomo 退出后整机仍有 **`231 MB`** 可用内存。
   - [x] **Shadcn UI / Vercel Geist 双新标签页集成**：新增「网络增强」分组下的 `DNS 去广告` 与 `代理订阅清洗` 两大完整管理页面（全套单色 Lucide SVG，统一响应式布局）。
 - [x] **M10（本节点完成 — Bilibili 每日 65 经验 + 百度贴吧 TiebaLite 两段式全吧签到）**：
@@ -139,6 +139,12 @@
     - 全面重构中英双语文档体系：英文默认主页 [README.md](README.md) + 中文主页 [README_zh.md](README_zh.md) + `docs/en/*.md` 全部英文子文档（采用紧凑无横向滚动条的代码块架构图、中性专业技术措辞、共享中文界面示例截图，不增加设备端 eMMC 负担）。
 
 ---
+
+### 2026-12-22 清洗订阅统一选点
+
+- 原先八条 AI 规则优先匹配独立选择器，后者默认取排在首位的地区。现在 `sub_cleaner.py` 的 `_build_routing()` 只生成一个主选择器。内置规则依次匹配 `GEOSITE,private`、`GEOSITE,cn` 和 `GEOIP,CN` 直连，最后为 `MATCH,🚀 节点选择`。自定义规则在输出时统一代理目标，保留直连和拦截。数据库原文、节点检测、评分、地区分组和调度保持不变。
+- 维护已有部署时，先备份机内生成器、管理页和两端订阅，核验后再更新 `sub_cleaner.py`、`static/index.html` 并重启管理服务。已有订阅需更新或重新清洗。客户端刷新后在规则模式选组并重新连接。详见[使用手册第 9 节](USER_MANUAL.md)。
+- 真机验证了定时清洗、Mihomo 配置检查及本地和 Gist 原始文件的一致性。在仅有回环接口的隔离网络中，保留实际规则和分组，将节点替换为模拟出口。美国稳连、日本手动的两个不同选项各测 9 个域名，27 次均命中预期出口。该测试验证路由选择，未核实服务商的物理出口位置。回归测试见 `tests/test_sub_cleaner.py`。
 
 ### 2026-12-21 再接电脑与 v1.1.3 验收
 

@@ -285,7 +285,6 @@ def build_demo_api_payloads() -> dict:
             "on_cellular_or_hotspot": False,
             "ip_cache_count": 64,
             "local_sub_url": "http://ufi.local/sub/clean.yaml",
-            "gist_raw_url": "https://gist.githubusercontent.com/demo-user/00000000000000000000000000000000/raw/clean.yaml",
             "config": {
                 "enabled": True,
                 "skip_on_cellular": True,
@@ -295,6 +294,7 @@ def build_demo_api_payloads() -> dict:
                 "gist_user": "demo-user",
                 "gist_id": "00000000000000000000000000000000",
                 "gist_filename": "clean.yaml",
+                "gist_raw_url": "https://gist.githubusercontent.com/demo-user/00000000000000000000000000000000/raw/clean.yaml",
                 "gist_token_set": True,
                 "local_token": "",
                 "custom_rules": "",
@@ -305,6 +305,7 @@ def build_demo_api_payloads() -> dict:
             ],
             "last_result": {
                 "updated_str": "2026-12-20 17:06:12",
+                "duration_sec": 181,
                 "total_raw": 160,
                 "alive_count": 138,
                 "gemini_ok": 42,

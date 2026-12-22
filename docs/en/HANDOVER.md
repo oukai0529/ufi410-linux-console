@@ -47,6 +47,12 @@
 
 ## 4. Milestones (M0–M12.1 and maintenance)
 
+### 2026-12-22 Single selector for cleaned subscriptions
+
+- Eight AI rules used to take priority and route traffic through an independent selector whose first option determined the default region. In `sub_cleaner.py`, `_build_routing()` now builds one main selector. The built-in rules keep `GEOSITE,private`, `GEOSITE,cn` and `GEOIP,CN` direct, followed by `MATCH,🚀 节点选择`. The builder normalizes custom proxy targets and preserves direct and block actions. Stored settings, probes, ranking, regional grouping and scheduling are unchanged.
+- For an existing deployment, back up and verify the generator, console page and both subscription copies. Update `sub_cleaner.py` and `static/index.html`, then restart the console service. Update the existing subscription or rerun the cleaner. Refresh the client, select the group in rule mode and reconnect. See section 9 of the [user manual](USER_MANUAL.md).
+- Verified a scheduled run, Mihomo configuration validation and identical content from the local endpoint and Gist raw URL. The device ran the actual rules and groups with simulated exits in a loopback-only network namespace. Nine domains followed US failover and each of two manual Japanese selections in all 27 checks. This tests route selection without measuring the provider's physical exit location. See `tests/test_sub_cleaner.py` for regression coverage.
+
 ### 2026-12-21 boot investigation
 
 - During the prolonged pale blue LED state, Debian and USB networking were up. ext4 replayed its journal and reported zero errors. Read-only SQLite integrity and foreign key checks passed. No firmware or disk image was restored.
