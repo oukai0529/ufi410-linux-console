@@ -74,6 +74,10 @@
   - `ufi-modem-ready.sh` now polls passively for `present/ready` (3 × 2 s) before falling back to at most 2 clean ISO 7816 power cycles, eliminating unnecessary card power-cycling.
   - `modem_ctl.py` shares `/run/ufi-modem-recover.lock` (`fcntl.flock`) with `ufi-modem-recover.sh`; `reset_modem(hard=False)` stops `ModemManager` before `low-power` → UIM cycle → `online` → start `ModemManager`; `euicc_*` calls are guarded when `sim_radio_disabled=True`.
   - Watchdog ignores `BUSY` responses when counting `_watchdog_fails` (preventing false reboots); `dns_ctl.py` excludes all `wlan0` IPv6 addresses (including link-local) from `lan_clients`.
+  - Added a `0.5 s` mux settle delay before starting MPSS, expanded `ufi-modem-ready.sh` fallback power cycles to `3 × 4.0 s`, and checked `/dev/wwan0qmi0` immediately after `get_status()` restarts `ModemManager` to escalate Linux 6.4 `rpmsg` port drops without waiting out the grace timer.
+- **Hybrid zero-wear SIM stealth toggle (`modem_ctl.py`, `ufi-modem-recover.sh`, `ufi-modem-ready.sh`)**:
+  - Repeated runtime `4080000.remoteproc` stop/start cycles caused stale `qmi-proxy` handles and UIM `power-down (1)` latches (40–120 s recovery). Runtime disable now performs clean 3GPP `IMSI Detach` + RF off (`mmcli --disable`, `--set-power-state-low`, `DMS low-power`, zero SIM VCC wear) while keeping `/etc/ufi-manager/sim-radio-off` + systemd `ConditionPathExists` + `gpio513=1` for full hardware isolation across cold reboots.
+  - `ufi-modem-recover.sh` kills stale `qmi-proxy` on stop; `ufi-modem-ready.sh` wraps `qmicli` with `timeout 6` and logs via `logger`. Three consecutive hardware OFF→ON cycles verified `0.7–0.8 s` to `low-power / detached` and `5.0–5.4 s` back to registered roaming with hard-lock active.
 
 ### 2026-12-22 Single selector for cleaned subscriptions
 

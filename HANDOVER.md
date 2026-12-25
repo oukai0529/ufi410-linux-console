@@ -94,6 +94,10 @@
   - `ufi-modem-ready.sh` 改为先被动轮询 `present/ready`（3 × 2s，避免对正常卡片执行无意义的断电复位），仅未就绪时才做至多 2 次 ISO 7816 上电复位。
   - `modem_ctl.py` 与 `ufi-modem-recover.sh` 共享 `/run/ufi-modem-recover.lock` 建议性文件锁（`fcntl.flock`），避免 Python 与 Shell 同时操控基带/UIM；`reset_modem(hard=False)` 改为先停 `ModemManager` 再做 `low-power` → UIM 掉电/上电 → `online` → 启动 `ModemManager`；全部 `euicc_*` 操作在 `sim_radio_disabled=True` 时安全拦截。
   - `app.py` 看门狗在遇到 `BUSY` / 恢复进行中时不累加 `_watchdog_fails`（防误重启）；`dns_ctl.py` 新增 `_get_all_wlan_ipv6()`，将本机全部 IPv6 地址（含链路本地）排除出 `lan_clients`。
+  - 开启 SIM 时在 `ufi-sim-mux.sh` 后增加 `0.5s` 模拟开关稳定延时、`ufi-modem-ready.sh` 回退复位扩至 `3 × 4.0s`；`get_status()` 自愈重启 `ModemManager` 后立即检测 `/dev/wwan0qmi0`，遇 Linux 6.4 `rpmsg` 掉线直接原地升级热恢复。
+- **混合式零磨损 SIM 隐身开关 (`modem_ctl.py` / `ufi-modem-recover.sh` / `ufi-modem-ready.sh`)**：
+  - 实测频繁启停 `4080000.remoteproc` 会触发残留 `qmi-proxy` 与 UIM `power-down (1)` 锁存（恢复耗时 40–120s）。现改为**运行期**执行 `mmcli --disable` + `set-power-state-low` + `QMI DMS low-power`（完整 3GPP `IMSI Detach`、`CS/PS detached`、零 SIM 断电磨损）并持久化 `/etc/ufi-manager/sim-radio-off`；**断电冷启动**仍由 `ConditionPathExists` + `gpio513=1` 阻止 MPSS 启动。
+  - `ufi-modem-recover.sh` 停止阶段同步清理旧 `qmi-proxy`，`ufi-modem-ready.sh` 所有 `qmicli` 均加 `timeout 6` 与 `logger` 日志；真机连续 3 轮关闭→开启实测：关闭 **`0.7–0.8s`** 达 `low-power / detached`，开启 **`5.0–5.4s`** 恢复驻网且漫游硬锁生效。
 
 ### 2026-12-21 启动故障排查
 

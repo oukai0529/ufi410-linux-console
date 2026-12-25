@@ -22,6 +22,7 @@ fi
 echo "[1/5] Stopping ModemManager & rmtfs..."
 systemctl stop ModemManager 2>/dev/null || true
 systemctl stop rmtfs 2>/dev/null || true
+pkill -x qmi-proxy 2>/dev/null || true
 sleep 0.5
 
 # Locate 4080000.remoteproc (q6v5-mss) state node
