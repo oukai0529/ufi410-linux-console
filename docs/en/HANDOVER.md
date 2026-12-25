@@ -70,6 +70,10 @@
   - Serialized `get_status()` `sim-missing` self-healing behind `_recover_lock` with a bounded retry count (`<= 3`); when QMI already reports `present/ready`, only set DMS online and restart `ModemManager` instead of re-running `ufi-modem-ready.sh` (avoids redundant UIM power cycles).
   - Reordered `ufi-sim-mux.sh` pin writes to select the external slot (`gpio514=1`) before enabling the mux (`gpio513=0`).
   - Extended `ufi-modem-ready.sh` and `modem_ctl.py` UIM settle retries to `4 × 3.5 s` (initial `2.5 s`) so slow-ATR USIM/eUICC cards enumerate cleanly on the first pass.
+- **SIM longevity, cross-process locking & dual-stack DNS polish (`ufi-modem-ready.sh`, `modem_ctl.py`, `app.py`, `dns_ctl.py`)**:
+  - `ufi-modem-ready.sh` now polls passively for `present/ready` (3 × 2 s) before falling back to at most 2 clean ISO 7816 power cycles, eliminating unnecessary card power-cycling.
+  - `modem_ctl.py` shares `/run/ufi-modem-recover.lock` (`fcntl.flock`) with `ufi-modem-recover.sh`; `reset_modem(hard=False)` stops `ModemManager` before `low-power` → UIM cycle → `online` → start `ModemManager`; `euicc_*` calls are guarded when `sim_radio_disabled=True`.
+  - Watchdog ignores `BUSY` responses when counting `_watchdog_fails` (preventing false reboots); `dns_ctl.py` excludes all `wlan0` IPv6 addresses (including link-local) from `lan_clients`.
 
 ### 2026-12-22 Single selector for cleaned subscriptions
 

@@ -123,6 +123,43 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(ready_calls), 0)
         self.assertTrue(mc.is_sim_busy())
 
+    async def test_soft_reset_stops_mm_before_uim_power_and_euicc_guarded(self):
+        db = FakeDB({"sim_radio_disabled": False})
+        mc = modem_ctl.ModemController(db, mock.Mock())
+        calls = []
+
+        async def fake_run(cmd, timeout=10):
+            calls.append(cmd)
+            return 0, "", ""
+
+        with mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run), \
+             mock.patch.object(modem_ctl.shutil, "which", return_value="/usr/bin/qmicli"), \
+             mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: p != modem_ctl.SIM_RADIO_OFF_FLAG), \
+             mock.patch.object(modem_ctl.asyncio, "sleep", return_value=None):
+            ok, _ = await mc.reset_modem(hard=False)
+            self.assertTrue(ok)
+            self.assertTrue(mc.is_sim_busy())
+
+        stop_idx = next(i for i, c in enumerate(calls) if c == ["systemctl", "stop", "ModemManager"])
+        poff_idx = next(i for i, c in enumerate(calls) if "--uim-sim-power-off=1" in c)
+        start_idx = next(i for i, c in enumerate(calls) if c == ["systemctl", "start", "ModemManager"])
+        self.assertLess(stop_idx, poff_idx)
+        self.assertLess(poff_idx, start_idx)
+
+        db.set_setting("sim_radio_disabled", True)
+        res_get = await mc.euicc_get_all()
+        self.assertFalse(res_get["card_detected"])
+        self.assertIn("手动关闭", res_get["error"])
+        ok_en, msg_en = await mc.euicc_enable_profile("89000000000000000001")
+        self.assertFalse(ok_en)
+        self.assertIn("手动关闭", msg_en)
+        ok_dis, msg_dis = await mc.euicc_disable_profile("89000000000000000001")
+        self.assertFalse(ok_dis)
+        self.assertIn("手动关闭", msg_dis)
+        ok_nn, msg_nn = await mc.euicc_set_nickname("89000000000000000001", "test")
+        self.assertFalse(ok_nn)
+        self.assertIn("手动关闭", msg_nn)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -90,6 +90,19 @@ def _get_primary_lan_ipv6() -> str:
     return ""
 
 
+def _get_all_wlan_ipv6() -> set[str]:
+    """Return all IPv6 addresses on wlan0 (global + link-local) without prefix length."""
+    addrs: set[str] = set()
+    try:
+        import subprocess
+        out = subprocess.check_output(["ip", "-6", "-o", "addr", "show", "dev", "wlan0"], text=True, timeout=3)
+        for m in re.finditer(r"inet6\s+([0-9a-fA-F:]+)/", out):
+            addrs.add(m.group(1))
+    except Exception:
+        pass
+    return addrs
+
+
 def _read_resolv_nameservers() -> list[str]:
     try:
         txt = Path("/etc/resolv.conf").read_text(encoding="utf-8", errors="ignore")
@@ -534,7 +547,7 @@ class DnsController:
                         "upstream": item.get("upstream", ""),
                     })
                 res["recent_logs"] = logs
-            self_ips = {"192.168.69.1", lan_ip}
+            self_ips = {"192.168.69.1", lan_ip} | _get_all_wlan_ipv6()
             if lan_ipv6:
                 self_ips.add(lan_ipv6)
             lan_clients = _extract_lan_clients(stats if isinstance(stats, dict) else None, qlog if isinstance(qlog, dict) else None, self_ips)

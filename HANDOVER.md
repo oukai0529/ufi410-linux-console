@@ -90,6 +90,10 @@
   - 为 `get_status()` 内的 `sim-missing` 自愈逻辑加装 `_recover_lock` 串行锁与次数上限（`<= 3`），并在 QMI 已返回 `Card state: 'present'` / `Application state: 'ready'` 时仅唤醒 DMS 与重启 `ModemManager`（不再重复调用 `ufi-modem-ready.sh` 误断卡槽供电）。
   - 调整 `ufi-sim-mux.sh` 引脚顺序为先选通外置卡槽（`gpio514=1`）再使能多路开关（`gpio513=0`），避免模拟开关切换毛刺。
   - 将 `ufi-modem-ready.sh` 与 `modem_ctl.py` 自愈的 UIM 上电等待延长至 `4 次 × 3.5s`（初始 `2.5s`），确保慢 ATR 响应的 USIM/eUICC 卡首轮即可稳定识别。
+- **SIM 寿命保护、跨进程锁与双栈 DNS 完善 (`ufi-modem-ready.sh` / `modem_ctl.py` / `app.py` / `dns_ctl.py`)**：
+  - `ufi-modem-ready.sh` 改为先被动轮询 `present/ready`（3 × 2s，避免对正常卡片执行无意义的断电复位），仅未就绪时才做至多 2 次 ISO 7816 上电复位。
+  - `modem_ctl.py` 与 `ufi-modem-recover.sh` 共享 `/run/ufi-modem-recover.lock` 建议性文件锁（`fcntl.flock`），避免 Python 与 Shell 同时操控基带/UIM；`reset_modem(hard=False)` 改为先停 `ModemManager` 再做 `low-power` → UIM 掉电/上电 → `online` → 启动 `ModemManager`；全部 `euicc_*` 操作在 `sim_radio_disabled=True` 时安全拦截。
+  - `app.py` 看门狗在遇到 `BUSY` / 恢复进行中时不累加 `_watchdog_fails`（防误重启）；`dns_ctl.py` 新增 `_get_all_wlan_ipv6()`，将本机全部 IPv6 地址（含链路本地）排除出 `lan_clients`。
 
 ### 2026-12-21 启动故障排查
 

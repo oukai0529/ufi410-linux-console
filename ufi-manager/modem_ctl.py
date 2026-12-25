@@ -4,15 +4,42 @@ ModemManager + QMI + NetworkManager cellular + SMS + Voice auto-reject + lpac eU
 for UFI103S_V02 (MSM8916 Debian 12).
 """
 import asyncio
+from contextlib import contextmanager
 import json
 import os
 import re
 import shutil
 import time
 
+try:
+    import fcntl
+except ImportError:  # Windows host unit tests
+    fcntl = None
+
 from system_ctl import run_cmd
 
 SIM_RADIO_OFF_FLAG = "/etc/ufi-manager/sim-radio-off"
+MODEM_RECOVER_LOCK_PATH = "/run/ufi-modem-recover.lock"
+
+
+@contextmanager
+def _file_recover_lock():
+    """Share an advisory flock with ufi-modem-recover.sh when running on Linux."""
+    if fcntl is None or not os.path.isdir(os.path.dirname(MODEM_RECOVER_LOCK_PATH)):
+        yield
+        return
+    fd = None
+    try:
+        fd = open(MODEM_RECOVER_LOCK_PATH, "a+")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                fd.close()
+            except Exception:
+                pass
 
 
 def _mm_escape(val: str) -> str:
@@ -181,8 +208,32 @@ class ModemController:
     def is_sim_radio_disabled(self) -> bool:
         return bool(self.db.get_setting("sim_radio_disabled", False)) or os.path.exists(SIM_RADIO_OFF_FLAG)
 
+    def _is_recover_lock_held(self) -> bool:
+        if fcntl is None or not os.path.exists(MODEM_RECOVER_LOCK_PATH):
+            return False
+        fd = None
+        try:
+            fd = open(MODEM_RECOVER_LOCK_PATH, "a+")
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            return False
+        except BlockingIOError:
+            return True
+        except Exception:
+            return False
+        finally:
+            if fd is not None:
+                try:
+                    fd.close()
+                except Exception:
+                    pass
+
     def is_sim_busy(self) -> bool:
-        return self._recover_lock.locked() or (time.time() < self._sim_reenable_grace_until)
+        return (
+            self._recover_lock.locked()
+            or (time.time() < self._sim_reenable_grace_until)
+            or self._is_recover_lock_held()
+        )
 
     def _find_mpss_state_path(self) -> str | None:
         import glob
@@ -204,110 +255,111 @@ class ModemController:
 
     async def set_sim_radio_disabled(self, disabled: bool) -> tuple[bool, str]:
         async with self._recover_lock:
-            if disabled:
-                self.db.set_setting("sim_radio_disabled", True)
-                self.db.set_setting("mobile_data_enabled", False)
-                os.makedirs(os.path.dirname(SIM_RADIO_OFF_FLAG), exist_ok=True)
-                with open(SIM_RADIO_OFF_FLAG, "w", encoding="utf-8") as f:
-                    f.write("1\n")
+            with _file_recover_lock():
+                if disabled:
+                    self.db.set_setting("sim_radio_disabled", True)
+                    self.db.set_setting("mobile_data_enabled", False)
+                    os.makedirs(os.path.dirname(SIM_RADIO_OFF_FLAG), exist_ok=True)
+                    with open(SIM_RADIO_OFF_FLAG, "w", encoding="utf-8") as f:
+                        f.write("1\n")
+                    if hasattr(os, "sync"):
+                        os.sync()
+
+                    await run_cmd(["nmcli", "connection", "down", "ufi-cellular"], timeout=10)
+                    if shutil.which("qmicli") and os.path.exists("/dev/wwan0qmi0"):
+                        await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=low-power"], timeout=8)
+                        await asyncio.sleep(0.8)
+                        await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=8)
+                        await asyncio.sleep(0.5)
+
+                    await run_cmd(["systemctl", "stop", "ModemManager"], timeout=15)
+                    await run_cmd(["systemctl", "stop", "rmtfs"], timeout=15)
+                    await asyncio.sleep(0.5)
+
+                    state_path = self._find_mpss_state_path()
+                    if state_path and os.path.exists(state_path):
+                        try:
+                            with open(state_path, "r", encoding="utf-8") as f:
+                                cur = f.read().strip()
+                            if cur == "running":
+                                with open(state_path, "w", encoding="utf-8") as f:
+                                    f.write("stop\n")
+                                await asyncio.sleep(1.0)
+                        except Exception as e:
+                            self.db.log_event("warn", "modem", "停止 MPSS remoteproc 告警", str(e))
+
+                    if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                        await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+
+                    self._modem_id = None
+                    self._signal_setup_done.clear()
+                    self._mode_applied_modems.clear()
+                    self._last_status = {
+                        "present": False,
+                        "state": "sim-disabled",
+                        "sim_radio_disabled": True,
+                        "registration_state": "off",
+                        "is_roaming": False,
+                        "roam_guard_active": False,
+                        "operator_name": "SIM 已关闭",
+                        "operator_code": "",
+                        "signal_percent": 0,
+                        "sim": {"present": False, "iccid": "", "imsi": ""},
+                        "bearer": {"connected": False},
+                    }
+                    self.db.log_event("info", "modem", "已彻底关闭 SIM 卡供电与基带射频（隐身模式，重启保持关闭）")
+                    return True, "SIM 卡与蜂窝基带已物理关闭（不连基站，断电重启保持关闭）"
+
+                # Re-enable SIM radio & MPSS
+                self._sim_reenable_grace_until = time.time() + 45.0
+                self._sim_heal_attempts = 0
+                if os.path.exists(SIM_RADIO_OFF_FLAG):
+                    os.remove(SIM_RADIO_OFF_FLAG)
+                self.db.set_setting("sim_radio_disabled", False)
                 if hasattr(os, "sync"):
                     os.sync()
 
-                await run_cmd(["nmcli", "connection", "down", "ufi-cellular"], timeout=10)
-                if shutil.which("qmicli") and os.path.exists("/dev/wwan0qmi0"):
-                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=low-power"], timeout=8)
-                    await asyncio.sleep(0.8)
-                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=8)
-                    await asyncio.sleep(0.5)
+                self._modem_id = None
+                self._signal_setup_done.clear()
+                self._mode_applied_modems.clear()
+                self._no_atr_retried = False
 
-                await run_cmd(["systemctl", "stop", "ModemManager"], timeout=15)
-                await run_cmd(["systemctl", "stop", "rmtfs"], timeout=15)
-                await asyncio.sleep(0.5)
+                if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                    await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=10)
 
                 state_path = self._find_mpss_state_path()
                 if state_path and os.path.exists(state_path):
                     try:
                         with open(state_path, "r", encoding="utf-8") as f:
                             cur = f.read().strip()
-                        if cur == "running":
+                        if cur != "running":
                             with open(state_path, "w", encoding="utf-8") as f:
-                                f.write("stop\n")
+                                f.write("start\n")
                             await asyncio.sleep(1.0)
                     except Exception as e:
-                        self.db.log_event("warn", "modem", "停止 MPSS remoteproc 告警", str(e))
+                        self.db.log_event("warn", "modem", "启动 MPSS remoteproc 告警", str(e))
 
-                if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
-                    await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+                await run_cmd(["systemctl", "reset-failed", "rmtfs", "ModemManager"], timeout=10)
+                await run_cmd(["systemctl", "start", "rmtfs"], timeout=15)
+                for _ in range(48):
+                    if os.path.exists("/dev/wwan0qmi0"):
+                        break
+                    await asyncio.sleep(0.25)
 
-                self._modem_id = None
-                self._signal_setup_done.clear()
-                self._mode_applied_modems.clear()
-                self._last_status = {
-                    "present": False,
-                    "state": "sim-disabled",
-                    "sim_radio_disabled": True,
-                    "registration_state": "off",
-                    "is_roaming": False,
-                    "roam_guard_active": False,
-                    "operator_name": "SIM 已关闭",
-                    "operator_code": "",
-                    "signal_percent": 0,
-                    "sim": {"present": False, "iccid": "", "imsi": ""},
-                    "bearer": {"connected": False},
-                }
-                self.db.log_event("info", "modem", "已彻底关闭 SIM 卡供电与基带射频（隐身模式，重启保持关闭）")
-                return True, "SIM 卡与蜂窝基带已物理关闭（不连基站，断电重启保持关闭）"
+                if os.path.exists("/usr/local/sbin/ufi-modem-ready.sh"):
+                    await run_cmd(["/usr/local/sbin/ufi-modem-ready.sh"], timeout=35)
 
-            # Re-enable SIM radio & MPSS
-            self._sim_reenable_grace_until = time.time() + 45.0
-            self._sim_heal_attempts = 0
-            if os.path.exists(SIM_RADIO_OFF_FLAG):
-                os.remove(SIM_RADIO_OFF_FLAG)
-            self.db.set_setting("sim_radio_disabled", False)
-            if hasattr(os, "sync"):
-                os.sync()
+                await run_cmd(["systemctl", "start", "ModemManager"], timeout=20)
+                for _ in range(20):
+                    rc, out, _ = await run_cmd(["mmcli", "-L"], timeout=6)
+                    if rc == 0 and "/Modem/" in out:
+                        await asyncio.sleep(2.0)
+                        break
+                    await asyncio.sleep(0.5)
 
-            self._modem_id = None
-            self._signal_setup_done.clear()
-            self._mode_applied_modems.clear()
-            self._no_atr_retried = False
-
-            if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
-                await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=10)
-
-            state_path = self._find_mpss_state_path()
-            if state_path and os.path.exists(state_path):
-                try:
-                    with open(state_path, "r", encoding="utf-8") as f:
-                        cur = f.read().strip()
-                    if cur != "running":
-                        with open(state_path, "w", encoding="utf-8") as f:
-                            f.write("start\n")
-                        await asyncio.sleep(1.0)
-                except Exception as e:
-                    self.db.log_event("warn", "modem", "启动 MPSS remoteproc 告警", str(e))
-
-            await run_cmd(["systemctl", "reset-failed", "rmtfs", "ModemManager"], timeout=10)
-            await run_cmd(["systemctl", "start", "rmtfs"], timeout=15)
-            for _ in range(48):
-                if os.path.exists("/dev/wwan0qmi0"):
-                    break
-                await asyncio.sleep(0.25)
-
-            if os.path.exists("/usr/local/sbin/ufi-modem-ready.sh"):
-                await run_cmd(["/usr/local/sbin/ufi-modem-ready.sh"], timeout=30)
-
-            await run_cmd(["systemctl", "start", "ModemManager"], timeout=20)
-            for _ in range(20):
-                rc, out, _ = await run_cmd(["mmcli", "-L"], timeout=6)
-                if rc == 0 and "/Modem/" in out:
-                    await asyncio.sleep(2.0)
-                    break
-                await asyncio.sleep(0.5)
-
-            self._sim_reenable_grace_until = time.time() + 30.0
-            self.db.log_event("info", "modem", "已重新开启 SIM 卡与基带射频，等待驻网收信")
-            return True, "SIM 卡与蜂窝基带已重新开启，约 10–15 秒后完成驻网并可接收短信"
+                self._sim_reenable_grace_until = time.time() + 30.0
+                self.db.log_event("info", "modem", "已重新开启 SIM 卡与基带射频，等待驻网收信")
+                return True, "SIM 卡与蜂窝基带已重新开启，约 10–15 秒后完成驻网并可接收短信"
 
     async def get_status(self) -> dict:
         if self.is_sim_radio_disabled():
@@ -844,23 +896,30 @@ class ModemController:
         if hard or not os.path.exists("/dev/wwan0qmi0"):
             return await self.recover_mpss("硬复位/QMI端口重枚举")
         async with self._recover_lock:
-            self._modem_id = None
-            self._signal_setup_done.clear()
-            self._mode_applied_modems.clear()
-            if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
-                await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
-            if shutil.which("qmicli") and os.path.exists("/dev/wwan0qmi0"):
-                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=online"], timeout=8)
-                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=8)
-                await asyncio.sleep(1.0)
-                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=8)
-                await asyncio.sleep(1.5)
-            rc, _, _ = await run_cmd(["systemctl", "restart", "ModemManager"], timeout=25)
-            await asyncio.sleep(3.5)
+            with _file_recover_lock():
+                self._modem_id = None
+                self._signal_setup_done.clear()
+                self._mode_applied_modems.clear()
+                self._sim_reenable_grace_until = time.time() + 35.0
+                # Stop ModemManager FIRST so QMI UIM power cycle cannot race with live MM polling
+                await run_cmd(["systemctl", "stop", "ModemManager"], timeout=15)
+                if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                    await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+                if shutil.which("qmicli") and os.path.exists("/dev/wwan0qmi0"):
+                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=low-power"], timeout=8)
+                    await asyncio.sleep(0.6)
+                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=8)
+                    await asyncio.sleep(1.2)
+                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=8)
+                    await asyncio.sleep(3.5)
+                    await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=online"], timeout=8)
+                rc, _, _ = await run_cmd(["systemctl", "start", "ModemManager"], timeout=25)
+                await asyncio.sleep(3.0)
+                self._sim_reenable_grace_until = time.time() + 30.0
         # Auto-escalate to MPSS remoteproc bounce if Linux 6.4 rpmsg dropped /dev/wwan0qmi0 during restart!
         if not os.path.exists("/dev/wwan0qmi0"):
             return await self.recover_mpss("重启 ModemManager 后 QMI 端口掉线自动升级热恢复")
-        return rc == 0, "已重供电 SIM 卡槽并重启基带服务，约 10 秒后恢复驻网"
+        return rc == 0, "已安全重供电 SIM 卡槽并重启基带服务，约 10–15 秒后恢复驻网"
 
     # ---------------- SMS ----------------
 
@@ -1096,6 +1155,8 @@ class ModemController:
         return True, out_s
 
     async def euicc_get_all(self) -> dict:
+        if self.is_sim_radio_disabled():
+            return {"available": True, "card_detected": False, "error": "SIM 卡当前处于手动关闭状态，请先开启 SIM 卡", "chip": None, "profiles": []}
         lpac = self._lpac_bin()
         if not lpac:
             return {"available": False, "error": "lpac 未安装", "chip": None, "profiles": []}
@@ -1112,6 +1173,8 @@ class ModemController:
         }
 
     async def euicc_enable_profile(self, iccid: str, refresh_modem: bool = True) -> tuple[bool, str]:
+        if self.is_sim_radio_disabled():
+            return False, "SIM 卡当前处于手动关闭状态，请先开启 SIM 卡"
         if not re.fullmatch(r"[0-9A-Fa-f]{18,32}", iccid or ""):
             return False, "无效的 ICCID/AID 格式"
         # lpac v2.3.0 syntax: lpac profile enable <iccid> [1|0]; fallback to 0 for ECP removable eUICCs
@@ -1126,6 +1189,8 @@ class ModemController:
         return True, f"已启用 eSIM ({iccid})，正在刷新基带注册..."
 
     async def euicc_disable_profile(self, iccid: str) -> tuple[bool, str]:
+        if self.is_sim_radio_disabled():
+            return False, "SIM 卡当前处于手动关闭状态，请先开启 SIM 卡"
         if not re.fullmatch(r"[0-9A-Fa-f]{18,32}", iccid or ""):
             return False, "无效的 ICCID/AID 格式"
         ok, res = await self._run_lpac(["profile", "disable", iccid, "1"])
@@ -1136,6 +1201,8 @@ class ModemController:
         return True, f"已停用 eSIM ({iccid})"
 
     async def euicc_set_nickname(self, iccid: str, nickname: str) -> tuple[bool, str]:
+        if self.is_sim_radio_disabled():
+            return False, "SIM 卡当前处于手动关闭状态，请先开启 SIM 卡"
         if not re.fullmatch(r"[0-9A-Fa-f]{18,22}", iccid or ""):
             return False, "无效的 ICCID 格式"
         ok, res = await self._run_lpac(["profile", "nickname", iccid, nickname[:60]])

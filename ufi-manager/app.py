@@ -312,10 +312,11 @@ class UfiApp:
                                 if self.db.get_setting("mobile_data_enabled", False) and not st2.get("roam_guard_active"):
                                     await self.modem.apply_mobile_data(True)
                             else:
-                                self._watchdog_fails += 1
-                                if self._watchdog_fails >= 3:
-                                    self.db.log_event("error", "watchdog", "连续 3 次基带热恢复失败，执行安全重启自愈")
-                                    await trigger_reboot("normal")
+                                if "正在进行中" not in str(msg_h) and "BUSY:" not in str(msg_h):
+                                    self._watchdog_fails += 1
+                                    if self._watchdog_fails >= 3:
+                                        self.db.log_event("error", "watchdog", "连续 3 次基带热恢复失败，执行安全重启自愈")
+                                        await trigger_reboot("normal")
                     else:
                         self._missing_modem_ticks = 0
                         self._watchdog_fails = 0
