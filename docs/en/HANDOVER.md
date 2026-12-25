@@ -69,6 +69,7 @@
   - Added `is_sim_busy()` grace window (30–45 s after re-enable or MPSS recovery) so the 5 s watchdog never triggers `recover_mpss()` mid-initialization.
   - Serialized `get_status()` `sim-missing` self-healing behind `_recover_lock` with a bounded retry count (`<= 3`); when QMI already reports `present/ready`, only set DMS online and restart `ModemManager` instead of re-running `ufi-modem-ready.sh` (avoids redundant UIM power cycles).
   - Reordered `ufi-sim-mux.sh` pin writes to select the external slot (`gpio514=1`) before enabling the mux (`gpio513=0`).
+  - Extended `ufi-modem-ready.sh` and `modem_ctl.py` UIM settle retries to `4 × 3.5 s` (initial `2.5 s`) so slow-ATR USIM/eUICC cards enumerate cleanly on the first pass.
 
 ### 2026-12-22 Single selector for cleaned subscriptions
 

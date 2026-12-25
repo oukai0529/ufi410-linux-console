@@ -410,7 +410,7 @@ class ModemController:
                         await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=6)
                         await asyncio.sleep(1.0)
                         await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=6)
-                        await asyncio.sleep(2.5)
+                        await asyncio.sleep(3.5)
                         rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
                     if rc_u == 0 and "Card state: 'present'" in out_u and "Application state: 'ready'" in out_u:
                         self._modem_id = None

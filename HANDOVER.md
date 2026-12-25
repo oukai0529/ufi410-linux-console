@@ -89,6 +89,7 @@
   - 新增 `is_sim_busy()` 看门狗宽限窗（重新开启 SIM 后保留 30–45s 静音窗口，防止 5s 看门狗在 MPSS 初始化中途误触发 `recover_mpss()`）。
   - 为 `get_status()` 内的 `sim-missing` 自愈逻辑加装 `_recover_lock` 串行锁与次数上限（`<= 3`），并在 QMI 已返回 `Card state: 'present'` / `Application state: 'ready'` 时仅唤醒 DMS 与重启 `ModemManager`（不再重复调用 `ufi-modem-ready.sh` 误断卡槽供电）。
   - 调整 `ufi-sim-mux.sh` 引脚顺序为先选通外置卡槽（`gpio514=1`）再使能多路开关（`gpio513=0`），避免模拟开关切换毛刺。
+  - 将 `ufi-modem-ready.sh` 与 `modem_ctl.py` 自愈的 UIM 上电等待延长至 `4 次 × 3.5s`（初始 `2.5s`），确保慢 ATR 响应的 USIM/eUICC 卡首轮即可稳定识别。
 
 ### 2026-12-21 启动故障排查
 
