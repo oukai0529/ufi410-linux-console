@@ -45,6 +45,8 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
     async def test_disable_and_reenable_sim_radio_fast_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             flag = Path(tmp) / "sim-radio-off"
+            qmi = Path(tmp) / "wwan0qmi0"
+            qmi.touch()
             db = FakeDB({"roam_guard_enabled": True, "mobile_data_enabled": True})
             mc = modem_ctl.ModemController(db, mock.Mock())
             calls = []
@@ -66,12 +68,13 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
             with mock.patch.object(modem_ctl, "SIM_RADIO_OFF_FLAG", str(flag)), \
                  mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run), \
                  mock.patch.object(modem_ctl.shutil, "which", return_value="/usr/bin/qmicli"), \
-                 mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: (p == str(flag) and flag.exists()) or p == "/dev/wwan0qmi0"), \
+                 mock.patch.object(modem_ctl, "QMI", str(qmi)), \
                  mock.patch.object(modem_ctl.asyncio, "sleep", return_value=None):
                 ok, msg = await mc.set_sim_radio_disabled(True)
                 self.assertTrue(ok)
                 self.assertIn("注销基站", msg)
                 self.assertTrue(flag.exists())
+                self.assertEqual(flag.read_text(encoding="utf-8"), "1\n")
                 self.assertTrue(db.get_setting("sim_radio_disabled"))
                 self.assertFalse(db.get_setting("mobile_data_enabled"))
                 self.assertTrue(any(c == ["mmcli", "-m", "0", "--disable"] for c in calls))
@@ -113,6 +116,14 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             flag = Path(tmp) / "sim-radio-off"
             flag.write_text("1\n", encoding="utf-8")
+            qmi = Path(tmp) / "wwan0qmi0"
+            # Path.exists can delegate to os.path.exists. Keep the real filesystem
+            # for the flag, lock and QMI port, and simulate only the installed script.
+            disk_exists = modem_ctl.os.path.exists
+
+            def exists(path):
+                return path == "/usr/local/sbin/ufi-modem-recover.sh" or disk_exists(path)
+
             db = FakeDB({"sim_radio_disabled": True})
             mc = modem_ctl.ModemController(db, mock.Mock())
             calls = []
@@ -122,6 +133,8 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
                 if cmd[0].endswith("recover.sh"):
                     self.assertFalse(mc._is_recover_lock_held())
                     self.assertTrue(mc._recover_lock.locked())
+                    self.assertFalse(qmi.exists())
+                    qmi.touch()
                     return 0, "OK: MPSS, QMI and SIM detected", ""
                 if "--uim-get-card-status" in cmd:
                     return 0, "Slot [1]:\nCard state: 'present'\nApplication state: 'ready'", ""
@@ -134,7 +147,8 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
             with mock.patch.object(modem_ctl, "SIM_RADIO_OFF_FLAG", str(flag)), \
                  mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run), \
                  mock.patch.object(modem_ctl.shutil, "which", return_value="/usr/bin/qmicli"), \
-                 mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: (p == str(flag) and flag.exists()) or p == "/usr/local/sbin/ufi-modem-recover.sh" or (p == modem_ctl.QMI and bool(calls)) or (p == modem_ctl.MODEM_RECOVER_LOCK_PATH and Path(p).exists())):
+                 mock.patch.object(modem_ctl, "QMI", str(qmi)), \
+                 mock.patch.object(modem_ctl.os.path, "exists", new=exists):
                 ok_on, msg_on = await mc.set_sim_radio_disabled(False)
                 self.assertTrue(ok_on, msg_on)
                 self.assertIn("已识别", msg_on)

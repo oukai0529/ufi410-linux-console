@@ -5,14 +5,14 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [v1.2.1] - 2026-12-26
+## [v1.2.2] - 2026-12-26
 
 ### English
 
 - The console now checks external Slot 1 and the modem service before reporting SIM recovery. Refreshing the dashboard never resets the card. If the card repeatedly fails to respond or appears to have been removed, the startup routine may cycle slot power once per boot.
 - Networking and DNS can start while the modem checks the SIM. The modem watchdog limits recovery attempts and no longer reboots the device. Automatic redial respects the mobile data and roaming settings.
 - An optional ModemManager 1.20.4 source patch handles DMS error 37 when UIM already reports a ready card. The standard installer leaves the system daemon in place.
-- Linux tests now use temporary lock files. This fixes the permission errors that blocked the v1.2.0 release build.
+- SIM tests now use temporary lock files and a simulated modem port. All 58 tests pass on Linux with Python 3.12 and 3.14.
 
 Some 410 dongles may have **electrical compatibility issues with certain SIM cards**. Software cannot guarantee reliable detection for every combination. Avoid repeated slot power cycles.
 
@@ -23,18 +23,23 @@ If you **upgrade from v1.1.3**, you also get the English and Chinese interface, 
 - 管理台先核实外置 Slot 1 和基带管理服务的状态，再报告识卡恢复。刷新页面不会复位卡片。仅在持续无应答或疑似拔卡时，启动流程才会尝试断电再上电，每次开机最多一次。
 - 网络和 DNS 可以在识卡期间启动。基带看门狗限制恢复次数，不再重启整机。自动重拨会检查移动数据开关和漫游保护设置。
 - 提供可选的 ModemManager 1.20.4 源码补丁，处理 UIM 已就绪但 DMS 报错 37 导致的无卡误报。常规安装保留系统自带的基带管理程序。
-- Linux 测试改用临时锁文件，修复阻碍 v1.2.0 自动发布的权限错误。
+- SIM 测试改用临时锁文件和模拟基带端口。Linux 下使用 Python 3.12 和 3.14 分别运行 58 项测试，全部通过。
 
 部分 410 棒子与某些 SIM 卡之间可能存在**电气兼容性问题**。软件无法保证所有组合都能稳定识卡。请勿反复复位卡槽。
 
 **从 v1.1.3 升级**还可获得中英文界面切换、SIM 射频开关、QMI 漫游检测、双栈 DNS 同步和统一代理节点选择等功能。请刷新订阅并重新连接，使分流变更生效。
 
+## [v1.2.1] - 2026-12-26
+
+- This tag introduced the SIM recovery and DNS startup fixes described above. The release build stopped when a Python 3.14 test treated a temporary file as missing. Use the v1.2.2 package.
+- 此标签包含上文所列的 SIM 恢复与 DNS 启动修复。Python 3.14 下有一项测试误判临时文件不存在，构建在打包前停止。请使用 v1.2.2 安装包。
+
 ## [v1.2.0] - 2026-12-25
 
-- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. The first release package with these changes is v1.2.1.
+- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. These changes are included in the v1.2.2 package.
 - Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available.
 
-- 此标签新增中英文界面切换、58 张双语示例截图、SIM 射频开关、QMI 漫游检测和双栈 DNS 同步。包含这些改动的首个正式安装包为 v1.2.1。
+- 此标签新增中英文界面切换、58 张双语示例截图、SIM 射频开关、QMI 漫游检测和双栈 DNS 同步。这些改动已纳入 v1.2.2 安装包。
 - 清洗订阅移除独立 AI 组和八条站点分流规则。所有代理连接跟随 `🚀 节点选择`。保留局域网和国内直连、地区内故障切换、手动选点和服务检测。
 
 ## [v1.1.3] - 2026-12-21

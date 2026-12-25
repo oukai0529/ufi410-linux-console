@@ -5,20 +5,24 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [v1.2.1] - 2026-12-26
+## [v1.2.2] - 2026-12-26
 
 - The console now checks external Slot 1 and the modem service before reporting SIM recovery. Refreshing the dashboard never resets the card. If the card repeatedly fails to respond or appears to have been removed, the startup routine may cycle slot power once per boot.
 - Networking and DNS can start while the modem checks the SIM. The modem watchdog limits recovery attempts and no longer reboots the device. Automatic redial respects the mobile data and roaming settings.
 - An optional ModemManager 1.20.4 source patch handles DMS error 37 when UIM already reports a ready card. The standard installer leaves the system daemon in place.
-- Linux tests now use temporary lock files. This fixes the permission errors that blocked the v1.2.0 release build.
+- SIM tests now use temporary lock files and a simulated modem port. All 58 tests pass on Linux with Python 3.12 and 3.14.
 
 Some 410 dongles may have **electrical compatibility issues with certain SIM cards**. Software cannot guarantee reliable detection for every combination. Avoid repeated slot power cycles.
 
 If you **upgrade from v1.1.3**, you also get the English and Chinese interface, SIM radio controls, QMI roaming detection, dual-stack DNS synchronization and unified proxy selection. Refresh the subscription and reconnect to apply the routing changes.
 
+## [v1.2.1] - 2026-12-26
+
+- This tag introduced the SIM recovery and DNS startup fixes described above. The release build stopped when a Python 3.14 test treated a temporary file as missing. Use the v1.2.2 package.
+
 ## [v1.2.0] - 2026-12-25
 
-- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. The first release package with these changes is v1.2.1.
+- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. These changes are included in the v1.2.2 package.
 - Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available.
 
 ## [v1.1.3] - 2026-12-21
