@@ -24,6 +24,7 @@ def build_tar_bytes() -> bytes:
         ("forwarder.py", "opt/ufi-manager/forwarder.py", 0o644),
         ("system_ctl.py", "opt/ufi-manager/system_ctl.py", 0o644),
         ("modem_ctl.py", "opt/ufi-manager/modem_ctl.py", 0o644),
+        ("sim_slot.py", "opt/ufi-manager/sim_slot.py", 0o644),
         ("wifi_ctl.py", "opt/ufi-manager/wifi_ctl.py", 0o644),
         ("dns_ctl.py", "opt/ufi-manager/dns_ctl.py", 0o644),
         ("sub_cleaner.py", "opt/ufi-manager/sub_cleaner.py", 0o644),

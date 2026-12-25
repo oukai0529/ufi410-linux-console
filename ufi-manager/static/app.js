@@ -299,7 +299,19 @@ async function loadDashboard() {
     document.getElementById("brandName").textContent = devName;
 
     const simOff = !!(m.sim_radio_disabled || cfg.sim_radio_disabled);
-    const opName = simOff ? "SIM 已关闭 (隐身)" : (m.operator_name || (m.sim?.present ? "搜网中" : "未插卡/无基带"));
+    const slotLabel = {
+      absent: "外置卡槽未检测到卡",
+      "no-atr-received": "外置卡未应答",
+      "possibly-removed": "请检查外置卡接触",
+      "power-down": "外置卡已掉电",
+      locked: "SIM 需要解锁",
+      initializing: "正在初始化 SIM",
+      ready: "卡已就绪，等待基带识别",
+    }[m.slot1_state];
+    const missingLabel = m.state === "no-modem" ? "未检测到基带"
+      : m.state === "initializing" ? "正在初始化 SIM"
+      : m.state === "locked" ? "SIM 需要解锁" : slotLabel || "卡槽状态未知";
+    const opName = simOff ? "SIM 开关已关闭" : m.state === "locked" ? missingLabel : m.sim?.present ? (m.operator_name || "搜网中") : missingLabel;
     const regOk = !simOff && ["home", "roaming"].includes(m.registration_state);
     const dotCls = simOff ? "warn" : (regOk ? "" : (m.sim?.present ? "warn" : "danger"));
     document.getElementById("brandDot").className = `status-dot ${dotCls}`;
@@ -335,7 +347,7 @@ async function loadDashboard() {
     // KPI cards
     document.getElementById("dOp").textContent = opName;
     document.getElementById("dReg").textContent = simOff
-      ? "SIM 与基带已物理断电 · 不连基站"
+      ? "已设置关闭蜂窝射频"
       : `${m.state || "-"} · ${m.registration_state || "-"} · ${m.access_tech || "-"}`;
     document.getElementById("dSig").textContent = `${m.signal_percent ?? 0}%`;
     updateSignalBars(m.signal_percent);
@@ -353,12 +365,14 @@ async function loadDashboard() {
 
     // Switches
     const swSim = document.getElementById("swSimPower");
-    if (swSim) swSim.checked = !simOff;
+    if (swSim && !swSim.disabled) swSim.checked = !simOff;
     const simHint = document.getElementById("dSimPowerHint");
     if (simHint) {
       simHint.textContent = simOff
-        ? "已物理切断 SIM 供电与射频（隐身中，重启保持关闭），收验证码时重新开启"
-        : "关闭后物理切断 SIM 供电与射频，不向基站注册（重启保持关闭），收验证码时再开启";
+        ? "已设置关闭，收短信前请重新开启蜂窝射频"
+        : ["absent", "no-atr-received", "possibly-removed"].includes(m.slot1_state)
+          ? "请勿反复开关。断电后检查卡片方向、卡套和触点。"
+          : "关闭时注销网络并进入低功耗，重启保持关闭";
     }
     document.getElementById("swRoamGuard").checked = !!cfg.roam_guard_enabled;
     document.getElementById("swMobileData").checked = !!cfg.mobile_data_enabled;
@@ -449,13 +463,27 @@ async function loadDashboard() {
   }
 }
 
+async function onResetModem(hard) {
+  const buttons = Array.from(document.querySelectorAll("[data-modem-reset]"));
+  if (buttons.some(button => button.disabled)) return;
+  if (hard && !confirm("将重启蜂窝基带，暂时中断蜂窝服务。确认继续？")) return;
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    await postAction("/api/cellular/reset", { hard }, hard ? "正在重启蜂窝基带…" : "正在重新检测 SIM…");
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+    loadDashboard();
+  }
+}
+
 async function onToggleSimPower(enabled) {
   const sw = document.getElementById("swSimPower");
+  if (sw?.disabled) return;
   if (sw) sw.disabled = true;
   try {
     toast(enabled
-      ? "正在重新供电 SIM 卡并启动基带（约 10–15 秒）..."
-      : "正在优雅注销基站并物理关闭 SIM 卡与射频...");
+      ? "正在开启蜂窝射频并核对外置卡槽…"
+      : "正在注销网络并检查射频状态…");
     const res = await api("/api/cellular/sim-power", { method: "POST", body: { enabled: !!enabled } });
     toast(res.message);
   } catch (e) {

@@ -1,0 +1,6 @@
+# These files are used by Linux even in checkouts made on Windows.
+*.sh text eol=lf
+*.patch text eol=lf
+scripts/linux-usb-gadget text eol=lf
+ufi-manager/scripts/ufi-cli text eol=lf
+ufi-manager/scripts/ufi-agent text eol=lf

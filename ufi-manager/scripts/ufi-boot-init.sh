@@ -42,8 +42,8 @@ fi
 # Ensure Agent Automation Server directories exist
 mkdir -p /opt/ufi-automations/hooks/on_event.d /opt/ufi-automations/jobs /opt/ufi-automations/services /opt/ufi-automations/logs
 
-# 1. Ensure UFI103S_V02 external SIM slot MUX GPIO (512..515) is active
-/usr/local/sbin/ufi-sim-mux.sh 2>/dev/null || true
+# SIM selection belongs to ufi-sim-mux.service. Networking can start while
+# the modem is probing and must never reconfigure a live slot.
 
 # 2. Ensure ZRAM swap (256MB LZ4) for 512MB RAM headroom
 if ! swapon --show 2>/dev/null | grep -q zram; then

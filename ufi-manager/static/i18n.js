@@ -14,6 +14,62 @@
 
   // Exact Chinese -> English dictionary (covers all static HTML + dynamic JS UI labels)
   var ZH_TO_EN = {
+    // SIM slot feedback
+    "重新检测 SIM": "Redetect SIM",
+    "将重启蜂窝基带，暂时中断蜂窝服务。确认继续？": "Restart the modem? Cellular service will be interrupted briefly.",
+    "正在重启蜂窝基带…": "Restarting the modem…",
+    "正在重新检测 SIM…": "Redetecting the SIM…",
+    "基带自愈（仅在 QMI 端口丢失时自动重启基带）": "Modem recovery (automatic restart only if the QMI port disappears)",
+    "卡片已识别，蜂窝射频尚未启用": "SIM detected, cellular radio still disabled",
+    "基带或卡片正在操作，请稍后再试": "Modem or SIM busy. Try again shortly.",
+    "BUSY: 基带或卡片操作正在进行中": "Modem or SIM busy",
+    "BUSY: 基带恢复正在进行中": "Modem recovery in progress",
+    "BUSY: 基带操作正在进行中": "Modem busy",
+    "请先退出飞行模式": "Turn off airplane mode first",
+    "飞行模式已开启": "Airplane mode enabled",
+    "已退出飞行模式，SIM 开关仍关闭": "Airplane mode off. SIM still switched off.",
+    "无法确认射频已关闭": "Could not verify radio shutdown",
+    "请明确指定 SIM 开关状态": "Specify a SIM switch state",
+    "请明确指定基带复位方式": "Specify a modem reset type",
+    "请明确指定飞行模式状态": "Specify the airplane mode state",
+    "请明确指定移动数据开关状态": "Specify the mobile data switch state",
+    "尚未确认 SIM 驻网状态，已拒绝拨号": "Mobile data blocked until SIM registration is confirmed",
+    "已取消拨号": "Mobile data connection cancelled",
+    "基带恢复未完成，请查看启动日志": "Modem recovery incomplete. Check the startup log.",
+    "基带管理服务重启失败或 QMI 端口未就绪": "ModemManager restart failed or QMI port unavailable",
+    "未检测到 QMI 端口，请检查基带状态": "QMI port missing. Check the modem.",
+    "基带恢复已跳过，请检查 SIM 开关": "Recovery skipped. Check the SIM switch.",
+    "外置卡槽未检测到卡": "External SIM absent",
+    "外置卡未应答": "No response from external SIM",
+    "请检查外置卡接触": "Check external SIM contacts",
+    "外置卡已掉电": "External SIM powered down",
+    "SIM 需要解锁": "SIM locked",
+    "正在初始化 SIM": "Initializing SIM",
+    "卡已就绪，等待基带识别": "SIM ready, waiting for modem",
+    "未检测到基带": "No modem detected",
+    "卡槽状态未知": "Slot status unknown",
+    "请勿反复开关。断电后检查卡片方向、卡套和触点。": "Avoid repeated toggles. Check the SIM, adapter and contacts with the power disconnected.",
+    "外置卡槽未检测到卡，请断电后检查卡片方向、卡套和触点，勿反复开关": "No SIM in the external slot. Avoid repeated toggles. Check the SIM, adapter and contacts with the power disconnected.",
+    "SIM 需要 PIN 或 PUK，请先核对卡片状态，勿反复尝试": "SIM requires a PIN or PUK. Check the card before retrying.",
+    "外置卡槽未收到卡片应答，请断电后检查接触": "SIM did not respond. Disconnect power before checking contacts.",
+    "外置卡槽报告卡片可能松动，请断电后检查接触": "SIM may be loose. Disconnect power before checking contacts.",
+    "外置卡槽仍处于掉电状态": "External slot is still powered down",
+    "卡片已就绪，基带管理服务尚未识别": "SIM ready, waiting for ModemManager",
+    "已检测到 SIM，卡应用仍在初始化": "Card detected, SIM application initializing",
+    "暂时无法确认外置卡槽状态": "External slot state unavailable",
+    "已保存关闭设置，未能确认射频处于低功耗状态": "Off setting saved. Could not confirm radio power state.",
+    "无法确认射频已开启，请检查基带状态": "Could not confirm radio activation. Check modem status.",
+    "外置 SIM 已识别，驻网状态请查看仪表盘": "SIM detected. Check the dashboard for registration.",
+    "已重新开启 SIM 蜂窝射频，外置 SIM 已识别，驻网状态请查看仪表盘": "Radio enabled and SIM detected. Check the dashboard for registration.",
+    "SIM 蜂窝射频已关闭并注销基站（重启保持关闭）": "Radio in low power. Stays off after reboot.",
+    "关闭时注销网络并进入低功耗，重启保持关闭": "Turn off to detach and enter low power. Stays off after reboot.",
+    "已设置关闭蜂窝射频": "Cellular radio set to off",
+    "· 重启后仍保持关闭。": "· Stays off after reboot.",
+    "SIM 蜂窝射频": "SIM cellular radio",
+    "已设置关闭，收短信前请重新开启蜂窝射频": "Turn the radio back on to receive SMS.",
+    "正在开启蜂窝射频并核对外置卡槽…": "Enabling the radio and checking the external slot…",
+    "正在注销网络并检查射频状态…": "Detaching and checking radio state…",
+    "SIM 开关已关闭": "SIM switch off",
     // Long prose & banners
     "UFI103S-410 Web Shell (root@Debian 12 aarch64) 已就绪。 支持纯无线 HTTP 维护（棒子插插座即可运维），亦支持 CLI Agent（ufi-agent）直接调用本机脚本与配置。 支持 cd 目录保持、↑/↓ 历史命令；内置硬件安全护栏自动拦截 /sys/class/leds/mmc0:: 与 /sys/kernel/debug/regmap/*。":
       "UFI103S-410 Web Shell (root@Debian 12 aarch64) is ready. Supports wireless HTTP maintenance and CLI Agent (ufi-agent). Keeps cd state and ↑/↓ history; built-in guardrails block /sys/class/leds/mmc0:: and /sys/kernel/debug/regmap/*.",
@@ -51,8 +107,6 @@
       "Click \"Rescan eUICC\" to read the inserted eUICC card via QMI UIM APDU.",
     "DeepSeek (支持 thinking / reasoning_effort)":
       "DeepSeek (supports thinking / reasoning_effort)",
-    "关闭后物理切断 SIM 供电与射频，不向基站注册（重启保持关闭），收验证码时再开启":
-      "Detaches from carrier & enters stealth low-power (persists across reboot); turn back on for OTPs",
     "保存 B 站 / 贴吧 Cookie 后，点击上方「全部立即执行」即可实测...":
       "Save Bilibili / Tieba cookies, then click \"Run All Now\" to test...",
     "方式 A：整行粘贴贴吧 Cookie（自动提取 BDUSS / STOKEN）":
@@ -179,7 +233,6 @@
     "紫双闪 / 常亮：AI 任务中 / 漫游硬锁": "Purple 2-flash / solid: AI task / Roam guard",
     "红急闪 (0.14s)：高温告警（穿透熄灯）": "Red fast (0.14s): Thermal alert (overrides night-off)",
     "Mihomo 按需拉起 · 待机 0 MB": "On-demand Mihomo · 0 MB idle",
-    "SIM 卡与蜂窝基带已物理关闭（隐身模式）": "SIM & Radio Powered Off (Stealth Mode)",
     "fastest_addr（择优最快 IP）": "fastest_addr (lowest latency IP)",
     "上级 WiFi (STA 零流量转发联网)": "Upstream WiFi (STA, zero cellular data)",
     "信道 11 (2462 MHz · 推荐)": "Channel 11 (2462 MHz · recommended)",
@@ -189,8 +242,6 @@
       ", prunes history hourly and reconciles offline timestamps.",
     "Clash / FlClash 订阅链接": "Clash / FlClash Subscription URL",
     "SSH 亦可用 ufi-agent 命令": "Also available via SSH: ufi-agent",
-    "· 不向任何基站注册，断电重启保持关闭。":
-      "· Not registered to any carrier; persists across reboot.",
     "拒接后自动记录主叫号码并通过转发引擎推送":
       "Logs caller ID and pushes through forwarding rules",
     "蓝慢闪 (0.9s)：本地热点待机未联网": "Blue slow (0.9s): Local AP offline",
@@ -300,7 +351,6 @@
     "闪存免磨损留存、密码与救砖": "Retention, Password & Recovery",
     "飞书机器人 Webhook": "Feishu Webhook",
     "IP 纯净度缓存（小时）": "IP Purity Cache (hours)",
-    "SIM 卡供电与蜂窝基带": "SIM Power & Modem Radio",
     "USSD 运营商快捷服务": "USSD Carrier Services",
     "仅看 Gemini 解锁": "Gemini Unlock Only",
     "仅跑 B 站 65 经验": "Run Bilibili Only",
@@ -723,8 +773,6 @@
       "No config snapshots yet (auto-created when the Agent edits /opt/ufi-automations).",
     "尚未添加转发通道，请在上方配置邮箱 / Webhook / PushPlus 等通道。":
       "No forwarding channels yet. Add SMTP / Webhook / PushPlus above.",
-    "已物理切断 SIM 供电与射频（隐身中，重启保持关闭），收验证码时重新开启":
-      "SIM & radio powered off (stealth active; persists across reboot). Turn on to receive SMS.",
     "若路由器下发了 IPv6 DNS (RDNSS)，请同时关闭或改指向本机":
       "If your router advertises IPv6 DNS (RDNSS), point it to this device too",
     "确定回滚最近一次 /opt/ufi-automations 配置变更？":
@@ -733,8 +781,6 @@
       "AdGuard Home is actively filtering & encrypting DNS for:",
     "正在通过 QMI APDU 通道读取白卡 eUICC 信息...":
       "Reading eUICC info via QMI APDU...",
-    "正在重新供电 SIM 卡并启动基带（约 10–15 秒）...":
-      "Powering on SIM & starting modem (~10–15s)...",
     "正在停止 AdGuard Home 并恢复默认 DNS...":
       "Stopping AdGuard Home & restoring default DNS...",
     "正在启动 AdGuard Home 并接管 53 端口...":
@@ -753,8 +799,6 @@
       ", then refresh this page to see block counts and client IPs.",
     "（备用 DNS 留空或填": "(Leave secondary DNS blank or set ",
     "请填写副账号 SESSDATA 和 bili_jct": "Enter alt account SESSDATA and bili_jct",
-    "正在优雅注销基站并物理关闭 SIM 卡与射频...":
-      "Detaching from network & powering off SIM radio...",
     "UFI-Agent (Codex 轻量运维模式)": "UFI-Agent (Lightweight Ops Mode)",
     "未检测到 eUICC 白卡或当前卡为普通 SIM": "No eUICC detected (standard SIM inserted)",
     "AI Agent (Codex) & 远程终端": "AI Agent & Remote Shell",
@@ -764,7 +808,6 @@
     "端口 (SSL:465 / TLS:587)": "Port (SSL:465 / TLS:587)",
     "自定义 Headers (JSON，可选)": "Custom Headers (JSON, optional)",
     "Body 模板（留空发送标准 JSON）": "Body Template (blank = standard JSON)",
-    "SIM 与基带已物理断电 · 不连基站": "SIM & Radio Off · Detached",
     "当前启用": "Active",
     "备用": "Standby",
     "待执行": "Scheduled",
@@ -821,7 +864,6 @@
     "确定移除该 B 站副账号？": "Remove this alt account?",
     "请填写本地域名与目标 IP": "Enter domain and target IP",
     "API 反代地址（可选）": "API Proxy URL (optional)",
-    "SIM 已关闭 (隐身)": "SIM Off (Stealth)",
     "凭据已配置 · 等待运行": "Credentials saved · pending run",
     "启用 SSL (465)": "Use SSL (465)",
     "尚未配置贴吧 BDUSS": "Tieba BDUSS not set",

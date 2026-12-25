@@ -60,7 +60,7 @@ Debian 12 Bookworm (aarch64 · Linux 6.4 · noatime + 纯内存 journald)
 ====================================================================
 UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
   ├─ Web 界面  : Shadcn / Geist 单套响应式 SPA (中文/EN 一键切换)
-  ├─ 蜂窝通信  : ModemManager + QMI + lpac eUICC + 零磨损 SIM 隐身
+  ├─ 蜂窝通信  : ModemManager + QMI + lpac eUICC + SIM 射频控制
   ├─ 智能转发  : SMTP (HTML/CID) / Webhook / Bark / TG / 飞书 / 钉钉
   ├─ 无线网络  : 智能上级 STA + 16s AP 回退 + Reset 键 2 秒强开热点
   ├─ 网络增强  : AdGuard Home (:53 双栈) + 按需 Mihomo (待机 0 MB)
@@ -192,7 +192,7 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 | 分组 | 模块 | 核心能力 |
 |---|---|---|
 | **概览** | **01 · 仪表盘** | 实时信号 `RSRP/SINR/频段`、5 路片上 TSENS 硬件测温、内存/ZRAM/闪存水位、**未来 12h/24h/48h 定时脚本预告**、**核心服务启停与 Top 进程管理器** |
-| **蜂窝与通信** | **02 · 移动网络 & 流量** | **混合式零磨损 SIM 隐身开关**（运行期 `IMSI Detach` + 低功耗射频关闭，冷启动保持硬件隔离）、**漫游防扣费硬锁**、永久禁流 ICCID 黑名单、LTE FDD `B1/B3/B5` 锁频、手动选网、APN 切换、USSD (`*100#`) 与流量限额断流 |
+| **蜂窝与通信** | **02 · 移动网络 & 流量** | **SIM 射频开关**（运行时低功耗，冷启动保持关闭）、外置卡槽诊断和限次恢复、**漫游防扣费硬锁**、永久禁流 ICCID 黑名单、LTE FDD `B1/B3/B5` 锁频、手动选网、APN 切换、USSD (`*100#`) 与流量限额断流 |
 | **蜂窝与通信** | **03 · 短信收发中心** | 双向中文长短信收发（网页端直接编辑发短信）、SQLite 持久化去重、收件自动清理 SIM 卡缓存防满卡拒收 |
 | **蜂窝与通信** | **04 · 来电拦截 & 记录** | 自动拒接来电并记录来电号码推送转发（兼容支持 2G/3G CSFB 网络，附无 VoLTE 固件限制说明与补救方案） |
 | **蜂窝与通信** | **05 · eUICC / eSIM 白卡** | 内置隔离编译 `lpac v2.3.0` + `libqmi 1.36`，无需手机即可在网页读取标准 SGP.22 白卡 EID、Profile 列表并一键切换激活 eSIM |
@@ -203,7 +203,7 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 | **网络增强** | **10 · 每日自动签到** | **Bilibili 多账号每日 65 经验**（主账号 + 任意数量附加小号，2026 WBI + `buvid3` 自动登录/观看/分享/投币/漫画）+ **百度贴吧 TiebaLite 两段式全吧签到**（官方 `msign` 一键签 + 慢速逐吧补签），共享排他锁与蜂窝模式静音守卫 |
 | **网络增强** | **11 · 行情与 AI 研报** | ① **纯矢量 SVG 行情 & SGOV 除息**：国内直连零限流（新浪美股 + Binance Vision），默认追踪 `QQQM/SPYM/BTC/ETH/SGOV`，网页纯 SVG 交互曲线（`7D/30D/90D`）+ 纯 HTML/CSS 邮件走势图，零光栅图内存/闪存开销；② **低成本 AI 科技前沿简报**：OpenAI / DeepMind / HF / MIT / HN / Ars 权威源，默认 DeepSeek 单次 ~1.5k tokens 生成 `24h/72h` 中文前瞻简报直推邮箱 |
 | **运维与开发** | **12 · AI Agent & 终端** | 纯 Python 零 Node.js（待机 0 MB），网页三段切换（`AI Agent (Codex)` / `Raw Root Shell` / `AI 模型与 API 密钥`）+ SSH `ufi-agent` 命令；支持多服务商热换、**仅大陆直连保护 (`direct_only`)**、模型与推理深度切换（`off/low/medium/high`）、5 安全本机工具、`/compact` 压缩与 `/opt/ufi-automations` Git 快照回滚 |
-| **运维与开发** | **13 · 极客工具箱** | TSENS 5 路硬件真测温闭环动态温控、24/7 MPSS 基带热自愈看门狗、闪存免磨损策略、AT 指令台、一键 Fastboot 救砖、以及直驱 `UFI103S_V02` 真实 GPIO 22/21/20 的 **7 色 9 级多节奏 RGB LED 状态机**（含夜间防光污染与新短信青灯三连闪） |
+| **运维与开发** | **13 · 极客工具箱** | TSENS 5 路硬件真测温闭环动态温控、基带限次恢复（不触发整机重启）、闪存免磨损策略、AT 指令台、一键 Fastboot 救砖、以及直驱 `UFI103S_V02` 真实 GPIO 22/21/20 的 **7 色 9 级多节奏 RGB LED 状态机**（含夜间防光污染与新短信青灯三连闪） |
 
 ---
 
@@ -213,11 +213,13 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 
 | 主板型号 | 芯片 / 内存 / 存储 | 适配状态 | 关键硬件备注 |
 |---|---|---|---|
-| **`UFI103S_V02`**（主力验证板） | MSM8916 / 512MB / 4GB | **完整验证** | SIM MUX `GPIO 0-3` (`gpio514=1` 外置卡槽)，RGB LED `GPIO 22/21/20` (`gpio534/533/532`) |
+| **`UFI103S_V02`**（主力验证板） | MSM8916 / 512MB / 4GB | **已实机测试** | SIM MUX `GPIO 0-3` (`gpio514=1` 外置卡槽)，RGB LED `GPIO 22/21/20` (`gpio534/533/532`) |
 | **`UFI001C` (`thwc,ufi001c`)** | MSM8916 / 512MB / 4GB | **高度兼容** | 电路引脚与 `UFI103S_V02` 高度一致，`system_ctl.py` 自动兼容 sysfs LED 回落 |
 | **`UZ801` / 同类 OpenStick 410** | MSM8916 / 512MB / 4GB | **软件通用** | 仅需按主板修改 `ufi-sim-mux.sh` 切卡 GPIO 与 LED 引脚映射 |
 
 ### 硬件规格边界与已知局限
+
+> **SIM 卡兼容性**。部分 410 棒子与某些 SIM 卡之间可能存在电气兼容性问题。软件无法保证所有组合都能稳定识卡。尝试恢复前请先查看[识卡诊断说明](USER_MANUAL.md#sim-detection)。
 
 1. **无 VoLTE / IMS 语音固件**：出厂射频固件 `UFI103_CT` 仅含传统 2G/3G CSFB 电路域语音。若所在运营商网络已退网 2G/3G 或关闭纯 4G 卡 CSFB，基带侧无法收到来电信令（支持 2G/3G CSFB 的网络仍可触发自动拒接与记录）。
 2. **4G 频段与单天线吞吐上限**：`UFI103S_V02` 射频前端仅含 FDD **`B1 / B3 / B5`** 且为 `1×1 SISO` 单天线（无 TDD `B38–B41`、无载波聚合）。空载下行约 `16~22 Mbps`、上行可达 `30 Mbps`；高负荷时段可通过网页端 LTE 锁频按需切换 `B1/B3/B5`。

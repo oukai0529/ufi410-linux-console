@@ -114,6 +114,23 @@ edl rf full_backup_4gb.bin --loader=prog_emmc_firehose_8916.mbn
 
 ## 第六阶段：常见故障与变砖急救
 
+<a id="mm-uim"></a>
+
+### 可选的 ModemManager 1.20.4 兼容补丁
+
+仅适用于 Debian 12 arm64 的特定现象。用 `qmicli -d /dev/wwan0qmi0 -p --uim-get-card-status` 确认 Primary GW 为 Slot 1 且应用已就绪，再检查 `--dms-uim-get-state` 和 `--dms-uim-get-pin-status`。如果后两者报无卡及错误 37，原版 MM 仍可能在六次查询后放弃。这些命令只查询，不提交密码。输出含私人信息，不要直接贴到公开日志。
+
+- 补丁只针对错误 37，转用上游已有的 UIM 卡及锁状态检查。PIN/PUK 检查保持生效。**它不能让实际无卡或未收到 ATR 的卡槽恢复接触。**
+- 在单独的 Debian 12 arm64 构建环境中准备 ModemManager 构建依赖、`meson`、`ninja-build`、`patchelf`、`patch` 与 `libqmi 1.32.2`。从 [Debian 源码库](https://deb.debian.org/debian/pool/main/m/modemmanager/) 下载 `modemmanager_1.20.4.orig.tar.xz`，执行 `bash scripts/build_modemmanager_uim.sh modemmanager_1.20.4.orig.tar.xz ModemManager-ufi-uim1`。脚本校验原包哈希并应用 `scripts/modemmanager-1.20.4-uim.patch`，不改系统服务。原项目遵循 GPL，详见源码包 COPYING。
+- 真机先备份 `/usr/sbin/ModemManager`、服务单元及所有覆盖项，检查 `systemctl cat ModemManager`。本板原命令含 `--test-quick-suspend-resume`。保持系统包及其参数。把新程序和 `scripts/mm-ufi-launcher.sh` 以 root 所有、0755 放到 `/usr/local/lib/ufi-manager/`。先核对传输哈希、`--version` 和 `ldd -r`，然后用 `sha256sum /usr/sbin/ModemManager /usr/local/lib/ufi-manager/ModemManager-ufi-uim1 > /usr/local/lib/ufi-manager/ModemManager-ufi-uim1.sha256` 记录两份二进制，清单仅 root 可写。
+- 本板新增 `/etc/systemd/system/ModemManager.service.d/zz-ufi-uim.conf` 如下。准备备用网络后执行 `systemctl daemon-reload` 和 `systemctl restart ModemManager`。检查 SIM 对象、注册和短信列表接口，勿发布标识或短信内容。两份二进制任一变化会回退到系统程序。手工回退时仅移走新增覆盖项，重新加载单元并重启该服务。无需重启整机。
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/lib/ufi-manager/mm-ufi-launcher.sh --test-quick-suspend-resume
+```
+
 ### 既有 Debian 设备更新 USB 初始化
 
 正常升级运行第五阶段的部署程序即可。它会校验收到的完整压缩包、逐文件替换并保留已有自动化示例和说明。普通升级不替换系统 USB 脚本。仅当本型号使用原有 `gc` 复合设备配置且电脑端地址漂移时，再单独处理 USB。不要为此重跑写入引导分区的首次初始化器。
@@ -143,5 +160,5 @@ cat /sys/fs/ext4/mmcblk0p14/errors_count
 |---|---|---|
 | **连错上级 WiFi 找不到棒子 IP，热点也不见了** | STA 模式正在尝试连接错误/不可达的 WiFi | **方法 1**：插电运行状态下**长按 Reset 键 2 秒**强制拉起 `UFI-410-Manager` 热点；<br>**方法 2**：直接插电脑 USB 访问固定地址 `http://192.168.69.1`。 |
 | **插入电脑 USB 有 RNDIS 网卡但 SSH/网页连不上** | 宿主机开了 Clash/FlClash TUN 劫持了私有网段，或 Windows 防火墙拦截 | 1) 在代理软件放行 `192.168.69.0/24`；<br>2) 直接运行 `python scripts/ufi_adb.py shell "ip a"`——ADB 走纯 USB 通道，**无视一切网络栈和防火墙**！ |
-| **开机读不到 SIM 卡 / 显示 `no-atr-received`** | 冷启动 SIM MUX 时序或卡槽氧化 | 在网页「移动网络」点 **「MPSS 热恢复」**，或在终端执行 `/usr/local/sbin/ufi-modem-recover.sh`（10 秒免重启热恢复）。 |
+| **开机读不到 SIM 卡** | 先区分射频、Slot 1 及 ModemManager 状态 | 查 `/var/lib/ufi-manager/sim-startup.log` 和系统事件 `sim-health`。已就绪但服务过期时用“重新检测 SIM”。持续无卡或无应答时先准备备用 DNS，再断电检查卡框和触点。勿反复热恢复。 |
 | **刷坏内核/误删系统文件导致无法启动** | 系统软件分区损坏（9008 硬件引导层不可覆写，仍可恢复） | 拔下设备 → **按住 Reset 键不放**插入电脑 USB 3 秒 → 确认设备管理器出现 `QHSUSB__BULK (05C6:9008)` → 使用 `edl wf full_backup_4gb.bin` 恢复全盘备份，或重新执行 `python scripts/flash_debian_9008.py` 即可恢复。 |

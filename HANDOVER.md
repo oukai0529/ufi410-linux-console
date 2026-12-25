@@ -48,13 +48,13 @@
    - 同理禁止全量读取 `/sys/kernel/debug/regmap/0-00/registers`（会遍历 PM8916 全部 65536 个 SPMI 寄存器并触碰 PON/WDOG 寄存器）。
 3. **⚠️ 24/7 稳定性关键修复 — Linux 6.4 `rpmsg` `wwan0qmi0` 端口掉线热恢复 (`ufi-modem-recover.sh` + 看门狗)**：
    - 长时间驻网遇到基站下发 `[cm] emm-detached` 并重启 `ModemManager` 时，Linux 6.4 `rpmsg` 偶发 `wwan wwan0: port wwan0qmi0 disconnected`，导致 `ModemManager` 报 `No modems were found`。
-   - 已开发并真机验证免重启热恢复脚本 `/usr/local/sbin/ufi-modem-recover.sh`（按序停 `ModemManager`/`rmtfs` → 对 `4080000.remoteproc` 执行 `stop`/`start` → 重设 SIM MUX GPIO → 拉起 `rmtfs` 与 `ufi-modem-ready.sh` → 启动 `ModemManager`），10 秒内无损恢复 `/dev/wwan0qmi0` 与驻网。`app.py` 后台看门狗每 5 秒巡检，连续 20 秒异常即自动热恢复并在移动数据开启时自动重拨。
+   - 仅在 QMI 端口确实消失时才自动调用 `ufi-modem-recover.sh`。通过 `rmtfs -P` 管理蜂窝 `4080000.remoteproc`，不得触碰 WLAN。连续 4 轮缺失才开始处理，自动恢复间隔至少 300 秒，连续失败两次后停止。缺少 SIM 不能触发整机重启。
 4. **⚠️ USB RNDIS 随机 MAC 耗尽 DHCP 地址池修复**：
    - 默认 configfs RNDIS 每次重启随机生成 `host_addr`，配合持久化 `/var/lib/misc/dnsmasq.leases` 在多次重启后会耗尽 DHCP 池（`DHCPDISCOVER(usb0) no address available`）并导致 Win11 反复弹窗识别为新网络。
    - 已在 `/usr/sbin/linux-usb-gadget` 与 `provision_step1_base.py` 固定 `host_addr=02:00:c2:a7:5c:18` / `dev_addr=02:00:c2:a7:5c:19`，并将 `dnsmasq` 租约迁入内存 `/tmp/dnsmasq.leases` + 扩容 `192.168.69.10~240`。
 5. **⚠️ `UFI103S_V02` 外置卡槽 SIM MUX GPIO + `DMS online` & UIM 掉卡冷启动握手**：
    - `ufi-sim-mux.service` 开机拉高 `gpio514=1`（`512=0,513=0,514=1,515=0`）切至外置卡槽，并彻底 `mask` 冲突的 `openstick-sim-changer.service`。
-   - `ufi-modem-ready.service`、`ufi-modem-recover.sh` 与 `modem_ctl.py` 均已覆盖冷启动或基带重启后 UIM Slot 1 偶发锁死在 `no-atr-received (3)` 或 `possibly-removed (6)` 的问题（自动执行至多 2 轮 SIM MUX 重设 + `uim-sim-power-off/on=1` 复位并 `systemctl reset-failed ModemManager`）；拨号时自动同步 `--3gpp-set-initial-eps-bearer-settings` 消除电信版出厂默认 `ctlte` 初始承载冲突。
+   - `sim_slot.py` 仅解析 Slot 1，核对 DMS 与卡应用。限次操作和日志见下方 2026-12-26 记录。拨号前同步初始 EPS 承载 APN。
 6. **⚠️ `wcn36xx` 无线与 4G 上下行非对称速率成因与优化结论**：
    - 已永久关闭 `wcn36xx` BMPS 省电、迁至 `Ch 11` + `SHORT-GI-20`、开启 4 核 `RPS/XPS`、4MB TCP 窗口、`txqueuelen=150` 及 `iptables mangle` 下行 `DSCP/TOS -> TID 0` 归一化（防止运营商下行 QoS DSCP 触发 `wcn36xx` 多 TID BA 队列停顿），实测手机无线上传达 **`30.2 Mbps`**，`wwan0` 直连及内核 NAT 转发下行达 **`16.3 ~ 21.7 Mbps`**。
    - 晚高峰高负荷小区出现“上行 30Mbps、下行 1~3Mbps”由两层硬件客观因素叠加：① 本机为电信定制射频（仅 FDD `B1/B3/B5` + 单天线 `1x1 SISO` 无副天线分集与 CA，无移动大容量 TDD `B38–41`），在实测区域内 `B1/B5` 归属中国电信 (`46011`)，中国移动卡仅能驻留单一 `FDD B3`——FDD 上下行频谱独立（各 20MHz），晚高峰下行频谱拥塞而上行相对空载；② 主线开源 `wcn36xx` 驱动的 WiFi 发送路径受固件速率控制与 DXE 中断批处理限制，无线下行上限低于无线上行。已在 Web 界面提供 **LTE B1/B3/B5 锁频功能**，使用支持多频段的 SIM 卡时可按需切换至空载的 `B1` 或低频 `B5`。
@@ -67,7 +67,18 @@
 
 ## 4. 里程碑进度（M0–M12.1 及后续维护）
 
+### 2026-12-26 外置 SIM 识别、基带管理兼容与 DNS 启动顺序
+
+- 分别检查外置 Slot 1 和 ModemManager。槽位状态为 `absent`、`power-down` 或 `no-atr-received` 时，先排查卡片应答。若 UIM 显示 `present/ready` 且 Primary GW 为 1，旧 DMS 接口却报 `not-present` 和 PIN 状态错误 37，ModemManager 1.20.4 可能误报 `sim-missing`。此时可用下方可选补丁处理。
+- 冷启动可长时间停在 DMS `shutting-down`。确认两次后再请求一次 online 并回读。启动时只选通一次 MUX，网络和 DNS 不再等待 UIM 握手。运行时关闭使用射频低功耗，持久关闭标志阻止下一次开机拉起基带。切换开关不再盲目复位卡片，识卡成功要有外置卡就绪及有效 MM 对象。不要用反复开关做压力测试。
+- 每次内核启动共享 `/run/ufi-slot1-attempt`。启动只对持续无 ATR 或疑似拔卡允许一组 OFF/ON。确认已掉电时仅 ON。若一组操作后回读仍是掉电，至少等 120 秒且再次确认掉电才可补一次 ON。无卡、PIN/PUK、初始化或查询异常不会触发断电。后台发现已就绪的卡与 MM 状态冲突时，先回读再最多重新探测一次。刷新页面不会复位。启动摘要仅保留 12 条，见 `/var/lib/ufi-manager/sim-startup.log` 和 `sim-health` 事件，时间以开机秒数为准。
+- 恢复脚本持有进程锁。Python 在拉起脚本前释放同一文件锁并保留异步互斥。竞争退出 75，跳过退出 3，未就绪退出 2，不以命令发出或返回零判定卡已恢复。数据禁用、漫游保护、飞行模式和卡状态也用于延时重拨判定。若本机是路由器的 DNS，重启或换电源前请先准备备用网络并确认队列、数据库及落盘状态。
+- **硬件兼容性**。部分 410 棒子与某些 SIM 卡之间可能存在电气兼容性问题。软件无法保证所有组合都能稳定识卡。请勿循环复位卡槽。
+- **可选系统级兼容补丁**见 [刷机与恢复指南](FLASH_AND_RECOVERY.md#mm-uim)。项目的常规 Python 部署不会替换系统包。只有确认 DMS 错误 37 和 UIM 就绪相矛盾时才需要此补丁。已装补丁的设备若系统包变更，启动器将使用发行版程序，需要重新检查兼容性。
+
 ### 2026-12-25 漫游 SMS 诊断、QMI 兜底与 AdGuard DNS 本机接管
+
+> 以下为历史实现记录。多轮复位、读取状态时自愈和旧版关闭顺序已由 2026-12-26 的策略取代。
 
 - **漫游驻网与 SMS 超时边界确认（零流量消耗）**：
   - 确认 `roam_guard_enabled=true`、`mobile_data_enabled=false`、`wwan0` 保持 `DOWN`、`rx_bytes/tx_bytes` 均为 `0`，无任何漫游流量消耗。
@@ -95,8 +106,8 @@
   - `modem_ctl.py` 与 `ufi-modem-recover.sh` 共享 `/run/ufi-modem-recover.lock` 建议性文件锁（`fcntl.flock`），避免 Python 与 Shell 同时操控基带/UIM；`reset_modem(hard=False)` 改为先停 `ModemManager` 再做 `low-power` → UIM 掉电/上电 → `online` → 启动 `ModemManager`；全部 `euicc_*` 操作在 `sim_radio_disabled=True` 时安全拦截。
   - `app.py` 看门狗在遇到 `BUSY` / 恢复进行中时不累加 `_watchdog_fails`（防误重启）；`dns_ctl.py` 新增 `_get_all_wlan_ipv6()`，将本机全部 IPv6 地址（含链路本地）排除出 `lan_clients`。
   - 开启 SIM 时在 `ufi-sim-mux.sh` 后增加 `0.5s` 模拟开关稳定延时、`ufi-modem-ready.sh` 回退复位扩至 `3 × 4.0s`；`get_status()` 自愈重启 `ModemManager` 后立即检测 `/dev/wwan0qmi0`，遇 Linux 6.4 `rpmsg` 掉线直接原地升级热恢复。
-- **混合式零磨损 SIM 隐身开关 (`modem_ctl.py` / `ufi-modem-recover.sh` / `ufi-modem-ready.sh`)**：
-  - 实测频繁启停 `4080000.remoteproc` 会触发残留 `qmi-proxy` 与 UIM `power-down (1)` 锁存（恢复耗时 40–120s）。现改为**运行期**执行 `mmcli --disable` + `set-power-state-low` + `QMI DMS low-power`（完整 3GPP `IMSI Detach`、`CS/PS detached`、零 SIM 断电磨损）并持久化 `/etc/ufi-manager/sim-radio-off`；**断电冷启动**仍由 `ConditionPathExists` + `gpio513=1` 阻止 MPSS 启动。
+- **历史版混合式 SIM 开关 (`modem_ctl.py` / `ufi-modem-recover.sh` / `ufi-modem-ready.sh`)**：
+  - 实测频繁启停 `4080000.remoteproc` 会触发残留 `qmi-proxy` 与 UIM `power-down (1)` 锁存（恢复耗时 40–120s）。现改为**运行期**执行 `mmcli --disable` + `set-power-state-low` + `QMI DMS low-power`（完整 3GPP `IMSI Detach`、`CS/PS detached`、不主动切断卡槽电源）并持久化 `/etc/ufi-manager/sim-radio-off`；**断电冷启动**仍由 `ConditionPathExists` + `gpio513=1` 阻止 MPSS 启动。
   - `ufi-modem-recover.sh` 停止阶段同步清理旧 `qmi-proxy`，`ufi-modem-ready.sh` 所有 `qmicli` 均加 `timeout 6` 与 `logger` 日志；真机连续 3 轮关闭→开启实测：关闭 **`0.7–0.8s`** 达 `low-power / detached`，开启 **`5.0–5.4s`** 恢复驻网且漫游硬锁生效。
 
 ### 2026-12-21 启动故障排查

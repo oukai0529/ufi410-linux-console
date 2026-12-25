@@ -126,7 +126,7 @@
       <div class="roam-banner" id="simOffBanner" style="display:none;background:var(--warn-soft,rgba(245,158,11,.12));border-color:rgba(245,158,11,.4)">
         <div class="row">
           <svg class="ico" style="color:var(--warn,#f59e0b)"><use href="#i-sim"/></svg>
-          <div><b>SIM 卡与蜂窝基带已物理关闭（隐身模式）</b> · 不向任何基站注册，断电重启保持关闭。</div>
+          <div><b>已设置关闭蜂窝射频</b> · 重启后仍保持关闭。</div>
         </div>
         <button class="btn btn-sm btn-primary" onclick="onToggleSimPower(true)">立即开启 SIM 收信</button>
       </div>
@@ -168,8 +168,8 @@
             </div>
             <div class="switch-row">
               <div class="switch-info">
-                <b>SIM 卡供电与蜂窝基带</b>
-                <small id="dSimPowerHint">关闭后物理切断 SIM 供电与射频，不向基站注册（重启保持关闭），收验证码时再开启</small>
+                <b>SIM 蜂窝射频</b>
+                <small id="dSimPowerHint">关闭时注销网络并进入低功耗，重启保持关闭</small>
               </div>
               <label class="toggle"><input type="checkbox" id="swSimPower" checked onchange="onToggleSimPower(this.checked)"><span class="slider"></span></label>
             </div>
@@ -199,7 +199,7 @@
           <div class="card">
             <div class="card-head">
               <div class="card-title-wrap"><svg class="ico"><use href="#i-sim"/></svg><span class="card-title">基带与 SIM 详情</span></div>
-              <button class="btn btn-sm" onclick="postAction('/api/cellular/reset', {hard:false}, '基带重启中...')">重启基带</button>
+              <button class="btn btn-sm" data-modem-reset onclick="onResetModem(false)">重新检测 SIM</button>
             </div>
             <div class="kv"><span>IMEI</span><span class="kv-val"><span id="dImei">--</span><button class="copy-mini" onclick="copyById('dImei')" title="复制"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span></div>
             <div class="kv"><span>本机号码</span><span class="kv-val"><span id="dOwnNum">--</span><button class="copy-mini" onclick="copyById('dOwnNum')" title="复制"><svg class="ico ico-sm"><use href="#i-copy"/></svg></button></span></div>
@@ -329,8 +329,8 @@
               <button class="btn" onclick="postAction('/api/cellular/airplane', {on:false}, '正在关闭飞行模式')">恢复射频</button>
               <button class="btn btn-danger" onclick="onToggleSimPower(false)">关闭 SIM (隐身)</button>
               <button class="btn btn-primary" onclick="onToggleSimPower(true)">开启 SIM</button>
-              <button class="btn btn-warn" onclick="postAction('/api/cellular/reset', {hard:false}, '基带软重启中...')">软重启基带</button>
-              <button class="btn btn-danger" onclick="postAction('/api/cellular/reset', {hard:true}, '正在热重载 MPSS 固件与 QMI 端口...')">MPSS 热恢复</button>
+              <button class="btn btn-warn" data-modem-reset onclick="onResetModem(false)">重新检测 SIM</button>
+              <button class="btn btn-danger" data-modem-reset onclick="onResetModem(true)">MPSS 热恢复</button>
             </div>
             <hr class="divider" />
             <label class="field">永久禁流 ICCID 黑名单（每行一个，无论是否漫游均锁死流量）
@@ -909,7 +909,7 @@
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:12.5px;color:var(--text-2)">
               <label class="row"><input type="checkbox" id="chkLedNightOff" /> 夜间自动熄灭指示灯（室内夜间防光污染，高温红灯告警仍保留）</label>
               <label class="row"><input type="checkbox" id="chkSmartThermal" /> 启用智能动态温控（空闲 ≤800MHz 低温护卡，跑流自动睿频 1GHz，&gt;72°C 降频）</label>
-              <label class="row"><input type="checkbox" id="chkWatchdog" /> 启用 24/7 基带与 QMI 掉线看门狗自愈（掉线自动热重载 MPSS）</label>
+              <label class="row"><input type="checkbox" id="chkWatchdog" /> 基带自愈（仅在 QMI 端口丢失时自动重启基带）</label>
               <label class="row"><input type="checkbox" id="chkBootNotify" /> 开机上线推送通知</label>
               <label class="row"><input type="checkbox" id="chkHbEnabled" /> 启用定时心跳汇报</label>
               <label class="row"><input type="checkbox" id="chkAutoDelSms" /> 短信入库后立即清理卡内缓存（防止卡满拒收）</label>
@@ -1642,7 +1642,7 @@
 </div>
 
 <div id="toast"></div>
-<script src="/static/app.js?v=20261225a"></script>
-<script src="/static/i18n.js?v=20261225a"></script>
+<script src="/static/app.js?v=20261225b"></script>
+<script src="/static/i18n.js?v=20261225b"></script>
 </body>
 </html>

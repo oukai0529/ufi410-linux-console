@@ -201,6 +201,9 @@ def build_local_tarball(tag: str) -> Path:
     include_paths = [
         "ufi-manager",
         "scripts/deploy_ufi_manager.py",
+        "scripts/build_modemmanager_uim.sh",
+        "scripts/modemmanager-1.20.4-uim.patch",
+        "scripts/mm-ufi-launcher.sh",
         "scripts/ufi_adb.py",
         "scripts/linux-usb-gadget",
         "HANDOVER.md",

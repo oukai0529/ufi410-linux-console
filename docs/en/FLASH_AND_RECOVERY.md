@@ -102,6 +102,23 @@ After ~30 seconds, the host enumerates a driverless **USB RNDIS adapter** (and o
 
 ## Phase 6: Troubleshooting & Recovery
 
+<a id="mm-uim"></a>
+
+### Optional ModemManager 1.20.4 compatibility patch
+
+On Debian 12 arm64, check `qmicli -d /dev/wwan0qmi0 -p --uim-get-card-status` for a ready Slot 1 primary GW application. Then check `--dms-uim-get-state` and `--dms-uim-get-pin-status`. If these report no card and error 37, stock MM may exhaust six retries. These are queries and supply no PIN. Keep raw output private.
+
+- The patch uses upstream UIM card and lock checks on error 37. PIN and PUK checks remain active. **A physically missing card or absent ATR still needs separate investigation.**
+- On a separate Debian 12 arm64 builder, provide ModemManager build dependencies, `meson`, `ninja-build`, `patchelf`, `patch` and libqmi 1.32.2. Download `modemmanager_1.20.4.orig.tar.xz` from the [Debian source pool](https://deb.debian.org/debian/pool/main/m/modemmanager/). Run `bash scripts/build_modemmanager_uim.sh modemmanager_1.20.4.orig.tar.xz ModemManager-ufi-uim1`. The script verifies the source digest and applies `scripts/modemmanager-1.20.4-uim.patch` without changing installed services. See the upstream COPYING file for GPL terms.
+- Back up `/usr/sbin/ModemManager`, the unit and its drop-ins. Check `systemctl cat ModemManager`. Preserve the stock binary and existing flags. This board uses `--test-quick-suspend-resume`. Place the new binary and `scripts/mm-ufi-launcher.sh` under `/usr/local/lib/ufi-manager/`, root-owned mode 0755. Verify the transferred digest, `--version` and `ldd -r`. Record both files using `sha256sum /usr/sbin/ModemManager /usr/local/lib/ufi-manager/ModemManager-ufi-uim1 > /usr/local/lib/ufi-manager/ModemManager-ufi-uim1.sha256`. Only root should be able to write the manifest.
+- The example below is `/etc/systemd/system/ModemManager.service.d/zz-ufi-uim.conf` on this board. Arrange alternate connectivity, then run `systemctl daemon-reload` and `systemctl restart ModemManager`. Check the SIM object, registration and messaging API without publishing identifiers or messages. A change to either binary selects the system daemon. To roll back manually, move only the added drop-in aside and repeat the two systemctl commands.
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/local/lib/ufi-manager/mm-ufi-launcher.sh --test-quick-suspend-resume
+```
+
 ### Updating an existing Debian USB setup
 
 For a normal console upgrade, follow Phase 5. The deployer verifies the entire upload, replaces files individually and preserves existing automation examples and instructions. It leaves the system USB script alone. Only update that script separately for the matching `gc` composite device if the host address drifts. Do not rerun first-time bootloader provisioning for this repair.
@@ -131,5 +148,5 @@ On older builds, if network setup stays `activating` while AdGuard Home and the 
 |---|---|---|
 | **Lost access after bad WiFi config** | STA retrying unreachable SSID | **Option 1**: Hold **Reset for 2s** while powered on to force `UFI-410-Manager` AP;<br>**Option 2**: Plug into PC USB and open `http://192.168.69.1`. |
 | **USB RNDIS up but SSH/HTTP fails** | Host VPN/TUN hijacking private subnets or firewall | 1) Bypass `192.168.69.0/24`;<br>2) Use `python scripts/ufi_adb.py shell "ip a"` (raw USB WinUSB ADB ignores host network stack). |
-| **SIM missing / `no-atr-received`** | Cold-boot SIM MUX timing or slot contact | Click **MPSS Hot-Recovery** in Web UI or run `/usr/local/sbin/ufi-modem-recover.sh` (~10s, no reboot). |
+| **SIM missing** | Distinguish radio, Slot 1 and ModemManager status | Inspect `/var/lib/ufi-manager/sim-startup.log` and `sim-health` events. Use **Redetect SIM** for stale service state with a ready card. For persistent absence or no response arrange alternate DNS, then disconnect power before checking the frame and contacts. Avoid repeated MPSS resets. |
 | **Complete boot failure (hard brick)** | Corrupted kernel/rootfs (9008 ROM is unbrickable) | Unplug → hold Reset → plug USB 3s → confirm `05C6:9008` → restore `edl wf full_backup_4gb.bin` or rerun `python scripts/flash_debian_9008.py`. |

@@ -87,7 +87,7 @@ class UfiApp:
         self._last_heartbeat_ts: float = time.time()
         self._missing_modem_ticks: int = 0
         self._dropped_data_ticks: int = 0
-        self._last_watchdog_heal_ts: float = 0.0
+        self._last_watchdog_heal_ts: float = float("-inf")
         self._watchdog_fails: int = 0
         self._last_applied_thermal: tuple[str, int] | None = None
         self._last_thermal_alert_ts: float = 0.0
@@ -185,6 +185,12 @@ class UfiApp:
         if not self.db.get_setting("boot_notify_enabled", True):
             return
         try:
+            # /run is cleared on kernel boot. Restarting only this service must
+            # not send duplicate "device restarted" notifications.
+            try:
+                Path("/run/ufi-boot-notified").touch(mode=0o600, exist_ok=False)
+            except FileExistsError:
+                return
             st = await self.modem.get_status()
             wf = await self.wifi.get_wifi_status()
             sysm = get_system_metrics()
@@ -276,6 +282,7 @@ class UfiApp:
             try:
                 st = await self.modem.get_status()
                 await self.modem.enforce_roam_guard(st)
+                await self.modem.maintain_sim(st)
                 await self.modem.poll_incoming_sms()
                 # Instant 3-pulse LED notification when a new incoming SMS arrives (silent during night quiet hours)
                 try:
@@ -291,54 +298,53 @@ class UfiApp:
                 except Exception:
                     pass
 
-                # 24/7 Baseband & Data Self-Healing Watchdog
-                if self.modem.is_sim_radio_disabled() or self.modem.is_sim_busy():
-                    self._missing_modem_ticks = 0
-                    self._watchdog_fails = 0
-                elif self.db.get_setting("watchdog_enabled", True) and not self.db.get_setting("airplane_mode", False):
-                    qmi_missing = not os.path.exists("/dev/wwan0qmi0")
-                    modem_missing = not st.get("present")
-                    if qmi_missing or modem_missing:
-                        self._missing_modem_ticks += 1
-                        if self._missing_modem_ticks >= 4 and (time.time() - self._last_watchdog_heal_ts) >= 75:
-                            self._last_watchdog_heal_ts = time.time()
-                            self._missing_modem_ticks = 0
-                            why = "wwan0qmi0 端口掉线" if qmi_missing else "ModemManager 未识别到基带"
-                            ok_h, msg_h = await self.modem.recover_mpss(f"看门狗自愈: {why}")
-                            if ok_h:
-                                self._watchdog_fails = 0
-                                await asyncio.sleep(5.0)
-                                st2 = await self.modem.get_status()
-                                if self.db.get_setting("mobile_data_enabled", False) and not st2.get("roam_guard_active"):
-                                    await self.modem.apply_mobile_data(True)
-                            else:
-                                if "正在进行中" not in str(msg_h) and "BUSY:" not in str(msg_h):
-                                    self._watchdog_fails += 1
-                                    if self._watchdog_fails >= 3:
-                                        self.db.log_event("error", "watchdog", "连续 3 次基带热恢复失败，执行安全重启自愈")
-                                        await trigger_reboot("normal")
-                    else:
-                        self._missing_modem_ticks = 0
-                        self._watchdog_fails = 0
-                        # Auto-redial dropped cellular PDN session if mobile data is enabled & allowed
-                        want_data = bool(self.db.get_setting("mobile_data_enabled", False))
-                        if (
-                            want_data
-                            and not st.get("roam_guard_active")
-                            and st.get("registration_state") in ("home", "roaming")
-                            and not st.get("bearer", {}).get("connected")
-                        ):
-                            self._dropped_data_ticks += 1
-                            if self._dropped_data_ticks >= 6:
-                                self._dropped_data_ticks = 0
-                                await run_cmd(["nmcli", "connection", "up", "ufi-cellular"], timeout=25)
-                        else:
-                            self._dropped_data_ticks = 0
+                await self._watch_cellular(st)
                 # Update smart multi-color RGB LED indicator cleanly (only writes sysfs on state change)
                 self._sync_led_indicator(st)
             except Exception as e:
                 self.db.log_event("warn", "modem", "基带/短信轮询异常", str(e))
             await asyncio.sleep(5.0)
+
+    async def _watch_cellular(self, st: dict):
+        # A cellular fault must never reboot the LAN DNS server. Only a
+        # missing QMI device justifies a processor restart; a missing
+        # SIM or an unresponsive mmcli is not evidence that MPSS died.
+        if (self.modem.is_sim_radio_disabled() or self.modem.is_sim_busy()
+                or not self.db.get_setting("watchdog_enabled", True)
+                or self.db.get_setting("airplane_mode", False)):
+            self._missing_modem_ticks = self._dropped_data_ticks = 0
+        else:
+            qmi_missing = not os.path.exists("/dev/wwan0qmi0")
+            if qmi_missing or not st.get("present"):
+                self._missing_modem_ticks += 1
+                self._dropped_data_ticks = 0
+                now = time.monotonic()
+                if (self._missing_modem_ticks >= 4 and self._watchdog_fails < 2
+                        and now - self._last_watchdog_heal_ts >= 300):
+                    self._last_watchdog_heal_ts = now
+                    self._missing_modem_ticks = 0
+                    if qmi_missing:
+                        ok_h, msg_h = await self.modem.recover_mpss("看门狗检测到 QMI 端口掉线")
+                    else:
+                        ok_h, msg_h = await self.modem.reset_modem(hard=False)
+                    if ok_h:
+                        self._watchdog_fails = 0
+                    elif "BUSY:" not in msg_h:
+                        self._watchdog_fails += 1
+                        if self._watchdog_fails == 2:
+                            self.db.log_event("error", "watchdog", "基带连续恢复失败，暂停自动复位，网络与 DNS 保持运行")
+            else:
+                self._missing_modem_ticks = 0
+                self._watchdog_fails = 0
+                # Auto-redial dropped cellular PDN session if mobile data is enabled & allowed
+                if self.modem.can_redial(st):
+                    self._dropped_data_ticks += 1
+                    if self._dropped_data_ticks >= 6:
+                        self._dropped_data_ticks = 0
+                        if self.modem.can_redial(await self.modem.get_status()):
+                            await run_cmd(["nmcli", "connection", "up", "ufi-cellular"], timeout=25)
+                else:
+                    self._dropped_data_ticks = 0
 
     def _is_night_quiet_time(self) -> bool:
         if not self.db.get_setting("led_night_off_enabled", False):
@@ -798,7 +804,9 @@ class UfiApp:
     # --- Cellular ---
     async def handle_mobile_data(self, request):
         body = await request.json()
-        ok, msg = await self.modem.apply_mobile_data(bool(body.get("enabled", False)))
+        if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
+            return _json_err("请明确指定移动数据开关状态")
+        ok, msg = await self.modem.apply_mobile_data(body["enabled"])
         return _json_ok(message=msg) if ok else _json_err(msg)
 
     async def handle_roam_guard(self, request):
@@ -825,15 +833,20 @@ class UfiApp:
 
     async def handle_airplane(self, request):
         body = await request.json()
-        ok, msg = await self.modem.set_airplane_mode(bool(body.get("on", False)))
+        if not isinstance(body, dict) or not isinstance(body.get("on"), bool):
+            return _json_err("请明确指定飞行模式状态")
+        ok, msg = await self.modem.set_airplane_mode(body["on"])
         return _json_ok(message=msg) if ok else _json_err(msg)
 
     async def handle_sim_power(self, request):
-        body = await request.json()
-        if "disabled" in body:
-            disabled = bool(body["disabled"])
-        else:
-            disabled = not bool(body.get("enabled", True))
+        try:
+            body = await request.json()
+        except ValueError:
+            return _json_err("请明确指定 SIM 开关状态")
+        if (not isinstance(body, dict) or ("enabled" in body) == ("disabled" in body)
+                or not isinstance(body.get("disabled", body.get("enabled")), bool)):
+            return _json_err("请明确指定 SIM 开关状态")
+        disabled = body["disabled"] if "disabled" in body else not body["enabled"]
         ok, msg = await self.modem.set_sim_radio_disabled(disabled)
         self._sync_led_indicator(force=True)
         return _json_ok({"sim_radio_disabled": self.modem.is_sim_radio_disabled()}, msg) if ok else _json_err(msg)
@@ -842,8 +855,10 @@ class UfiApp:
         try:
             body = await request.json()
         except Exception:
-            body = {}
-        ok, msg = await self.modem.reset_modem(hard=bool(body.get("hard", False)))
+            return _json_err("请明确指定基带复位方式")
+        if not isinstance(body, dict) or not isinstance(body.get("hard"), bool):
+            return _json_err("请明确指定基带复位方式")
+        ok, msg = await self.modem.reset_modem(hard=body["hard"])
         return _json_ok(message=msg) if ok else _json_err(msg)
 
     async def handle_band_lock(self, request):

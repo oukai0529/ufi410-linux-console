@@ -60,7 +60,7 @@ Debian 12 Bookworm (aarch64 · Linux 6.4 · noatime · volatile journal)
 =======================================================================
 UFI-Manager Web Console (Python 3.11 + aiohttp · :80 · ~50MB RSS)
   ├─ Web UI     : Shadcn / Geist SPA (Zero CDN · EN/中文 Toggle)
-  ├─ Cellular   : ModemManager + QMI + lpac eUICC + Stealth SIM Off
+  ├─ Cellular   : ModemManager + QMI + lpac eUICC + SIM radio control
   ├─ Forwarder  : SMTP (HTML/CID) / Webhook / Bark / TG / Feishu
   ├─ Wireless   : Smart Upstream STA + 16s AP Fallback + 2s Reset Key
   ├─ Net Stack  : AdGuard Home (:53 v4/v6) + On-Demand Mihomo (0MB)
@@ -120,7 +120,7 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/en/desktop/01_dash.png" alt="Dashboard" /><br /><sub><b>01 · Dashboard (Dark)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/02_cell.png" alt="Cellular & Traffic" /><br /><sub><b>02 · Cellular & Traffic (Stealth SIM / Roam Guard / Band Lock / USSD)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/02_cell.png" alt="Cellular & Traffic" /><br /><sub><b>02 · Cellular & Traffic (SIM radio / Roam Guard / Band Lock / USSD)</b></sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/screenshots/en/desktop/03_sms.png" alt="SMS Center" /><br /><sub><b>03 · SMS Center (Two-way UTF-8/Multipart SMS)</b></sub></td>
@@ -192,7 +192,7 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 | Group | Module | Key Capabilities |
 |---|---|---|
 | **Overview** | **01 · Dashboard** | Real-time cellular RSRP/SINR/band, 5-sensor on-chip TSENS thermal telemetry, RAM/ZRAM/eMMC bars, **upcoming 12h/24h/48h task schedule preview**, and **live service & top-process manager** |
-| **Cellular** | **02 · Cellular & Traffic** | **Hybrid zero-wear SIM stealth mode** (instant `IMSI Detach` + RF off at runtime; full hardware isolation on cold boot), **roaming data hard-lock**, permanent ICCID blocklist, LTE FDD `B1/B3/B5` band lock, manual scan, APN presets, USSD (`*100#`), quota cutoff |
+| **Cellular** | **02 · Cellular & Traffic** | **SIM radio control** (low power at runtime, disabled across cold boots), Slot 1 diagnostics with bounded recovery, **roaming data hard-lock**, permanent ICCID blocklist, LTE FDD `B1/B3/B5` band lock, manual scan, APN presets, USSD (`*100#`), quota cutoff |
 | **Cellular** | **03 · SMS Center** | Two-way UTF-8 & multipart SMS send/receive directly from the browser, SQLite deduplication, auto-purge SIM SMS storage to prevent full-SIM rejection |
 | **Cellular** | **04 · Call Filter & Log** | Automatic call rejection with caller-ID logging and forwarding (compatible with CSFB-capable networks; includes hardware no-VoLTE notes & carrier missed-call SMS fallback) |
 | **Cellular** | **05 · eUICC / eSIM** | Bundled isolated `lpac v2.3.0` + `libqmi 1.36` to inspect GSMA SGP.22 removable eUICC card EID/profiles and switch active eSIM profiles directly from the web UI |
@@ -203,7 +203,7 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 | **Enhancement** | **10 · Daily Auto Check-in** | **Multi-account Bilibili daily 65-EXP** (primary + unlimited secondary accounts via 2026 WBI + `buvid3` for login/watch/share/coin/manga) + **Baidu Tieba 2-stage check-in** (`TiebaLite` `msign` + slow per-forum fallback), sharing flock & cellular-mode silence guard |
 | **Enhancement** | **11 · Market & AI Brief** | **Pure-SVG Market & SGOV Ex-Div**: zero-image interactive SVG curves (`7D/30D/90D`) + pure HTML/CSS trend emails, rate-limit-free multi-source feeds (`QQQM/SPYM/BTC/ETH/SGOV`) & extensible alerts; **AI Frontier Brief**: curated RSS aggregation summarized by low-cost swappable LLMs (`24h/72h`) |
 | **Ops & Dev** | **12 · AI Agent & Terminal** | Pure-Python Codex-style ops agent (0 MB idle, zero Node.js) in Web UI & SSH (`ufi-agent`): multi-provider API hot-swap, `direct_only` mainland-endpoint guard, model & reasoning-effort selector (`off/low/medium/high`), 5 safe tools, `/compact`, automatic `/opt/ufi-automations` Git snapshots & rollback + raw Root Web Shell |
-| **Ops & Dev** | **13 · System Toolbox** | TSENS closed-loop dynamic CPU thermal governor, 24/7 MPSS hot-recovery watchdog, eMMC wear protection, AT console, 1-click Fastboot reboot, and **7-color 9-tier RGB LED state machine** driving real `UFI103S_V02` GPIOs (`22/21/20`) with quiet-hours & 3-pulse SMS alert |
+| **Ops & Dev** | **13 · System Toolbox** | TSENS closed-loop dynamic CPU thermal governor, rate-limited modem recovery without rebooting the DNS server, eMMC wear protection, AT console, 1-click Fastboot reboot, and **7-color 9-tier RGB LED state machine** driving real `UFI103S_V02` GPIOs (`22/21/20`) with quiet-hours & 3-pulse SMS alert |
 
 ---
 
@@ -213,11 +213,13 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 
 | Board Model | SoC / RAM / Flash | Status | Notes |
 |---|---|---|---|
-| **`UFI103S_V02`** *(primary target)* | MSM8916 / 512MB / 4GB | **Fully Verified** | SIM MUX `GPIO 0-3` (`gpio514=1` external slot); RGB LED `GPIO 22/21/20` (`gpio534/533/532`) |
+| **`UFI103S_V02`** *(primary target)* | MSM8916 / 512MB / 4GB | **Tested on hardware** | SIM MUX `GPIO 0-3` (`gpio514=1` external slot), RGB LED `GPIO 22/21/20` (`gpio534/533/532`) |
 | **`UFI001C` (`thwc,ufi001c`)** | MSM8916 / 512MB / 4GB | **High Compatibility** | Nearly identical pinout; `system_ctl.py` auto-falls back to sysfs LEDs if DTB binds LED GPIOs |
 | **`UZ801` / OpenStick 410 boards** | MSM8916 / 512MB / 4GB | **Software Compatible** | Adjust SIM MUX GPIO in `ufi-sim-mux.sh` and LED GPIO mapping per board schematic |
 
 ### Hardware Specifications & Known Limitations
+
+> **SIM compatibility.** Some 410 dongles may have electrical compatibility issues with certain SIM cards. Software cannot guarantee reliable detection for every combination. Check the [SIM diagnostics](docs/en/USER_MANUAL.md#sim-detection) before attempting recovery.
 
 1. **No VoLTE / IMS Voice Firmware**: The stock modem firmware (`UFI103_CT`) supports legacy 2G/3G CSFB voice only. On LTE-only SIMs where 2G/3G CSFB is retired, incoming voice signaling cannot reach the modem (CSFB-capable networks still trigger automatic call rejection & logging).
 2. **LTE RF Front-End & SISO Throughput**: `UFI103S_V02` implements FDD **`B1 / B3 / B5`** with a single **`1×1 SISO`** antenna (no TDD B38–B41 filters, no carrier aggregation). Uncongested throughput reaches `~16–22 Mbps` DL / `~30 Mbps` UL; peak-hour single-carrier FDD downlink congestion can be mitigated via built-in band locking (`B1/B3/B5`).

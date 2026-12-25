@@ -1,12 +1,13 @@
 [Unit]
 Description=UFI103S_V02 MPSS DMS Online & UIM Ready Handshake (Before ModemManager)
 After=ufi-sim-mux.service rmtfs.service
-Before=ModemManager.service ufi-net-init.service ufi-manager.service
+Before=ModemManager.service ufi-manager.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-TimeoutStartSec=60s
+TimeoutStartSec=135s
+SuccessExitStatus=2
 TimeoutStopSec=5s
 ExecStart=/usr/local/sbin/ufi-modem-ready.sh
 

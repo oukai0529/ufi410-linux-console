@@ -1,0 +1,16 @@
+--- a/src/mm-broadband-modem-qmi.c
++++ b/src/mm-broadband-modem-qmi.c
+@@ -944,7 +944,12 @@
+                              QMI_PROTOCOL_ERROR_INVALID_QMI_COMMAND) ||
+             g_error_matches (error,
+                              QMI_PROTOCOL_ERROR,
+-                             QMI_PROTOCOL_ERROR_NOT_SUPPORTED)) {
++                             QMI_PROTOCOL_ERROR_NOT_SUPPORTED) ||
++            /* Some MSM8916 firmware keeps legacy DMS UIM uninitialized
++             * even with an active primary GW session. Ask UIM for the
++             * real card/application state, including all lock checks. */
++            g_error_matches (error, QMI_PROTOCOL_ERROR,
++                             QMI_PROTOCOL_ERROR_UIM_UNINITIALIZED)) {
+             g_error_free (error);
+             qmi_message_dms_uim_get_pin_status_output_unref (output);
+             /* Flag that the command is unsupported, and try with the new way */

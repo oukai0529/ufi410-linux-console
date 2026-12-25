@@ -50,8 +50,20 @@
 
 ## 3. Cellular Network, Roaming Data Hard-Lock & Band Locking
 
+<a id="sim-detection"></a>
+
+### External SIM detection and radio control
+
+Some 410 dongles may have electrical compatibility issues with certain SIM cards. Check the external slot status first, then check cellular network registration. A registration failure alone does not establish an electrical fault.
+
+- Switching off disconnects mobile data, puts the radio in low power and inhibits modem startup on subsequent boots. After switching on, check the SIM, registration and data connection separately.
+- **Redetect SIM** restarts ModemManager only. Dashboard refreshes never reset the card. The worker can reprobe a stale modem service once when the external card is ready. Avoid repeated toggles and MPSS resets.
+- Slot 1 is the external slot. An unused Slot 2 can report a separate error. Missing, initializing, locked or unknown cards are left alone. A powered-down slot gets an ON request only. A persistent missing ATR or possible removal permits at most one automatic OFF/ON pair per boot during initialization. If readback still shows power-down, one ON-only follow-up is allowed after at least two minutes.
+- For persistent absence or no response, arrange alternate DNS or a hotspot, let writes finish, then unplug before checking orientation, frame alignment and contacts. Avoid hot swapping, shims and force. Verify any requested PIN or PUK before trying it.
+- Inspect `sim-health` events and the last 12 sanitized initialization summaries in `/var/lib/ufi-manager/sim-startup.log`. Use `uptime`, `elapsed` and entry order before clock sync. A slot error alone says nothing about carrier acceptance.
+
 - **Roaming Data Hard-Lock (Recommended Always On)**:
-  - Polls cellular registration every 5 seconds; when a roaming keep-alive SIM enters `roaming`, cellular data dialing and active bearers are forcefully blocked so zero roaming data charges occur while SMS send/receive continues unaffected.
+  - Checks registration about every five seconds. When roaming is detected, the guard blocks dialing and disconnects active data bearers. Carrier billing rules still apply.
   - Supports a **permanent ICCID data-blocklist** to prevent any cellular data traffic regardless of home/roaming status.
 - **LTE Band Locking (`B1 / B3 / B5`)**: Lock preferred FDD bands (`B1 2100 MHz`, `B3 1800 MHz`, `B5 850 MHz`) under congested cell conditions or weak indoor coverage.
 - **USSD Queries**: Send carrier USSD codes (e.g., `*100#`, `*#21#`) directly over signaling with zero cellular data usage.

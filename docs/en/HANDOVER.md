@@ -37,9 +37,9 @@
 
 1. **NEVER touch `/sys/class/leds/mmc0::/*`** — triggers instant Linux 6.4 kernel panic. Blocked in `apply_led_mode()`, `exec_shell_command()`, and `manage_file_sync()`.
 2. **NEVER read QFPROM `0x0005c000+0x00..0xBF` or dump `/sys/kernel/debug/regmap/0-00/registers`** — triggers TrustZone XPU or PM8916 reset. Only `0xD0..0xD7` and `0xEF` are readable for TSENS.
-3. **Linux 6.4 `rpmsg` `wwan0qmi0` Hot-Recovery**: `/usr/local/sbin/ufi-modem-recover.sh` safely stops `ModemManager`/`rmtfs`, reloads `4080000.remoteproc`, resets SIM MUX GPIO, and restarts the modem stack within ~10s without rebooting (triggered automatically by the 5s watchdog after 20s disconnect).
+3. **Modem recovery**. Only a missing QMI port warrants automatic MPSS recovery. Target only `4080000.remoteproc` and let `rmtfs -P` start it. Require four missing samples, wait at least 300 seconds between recoveries, stop after two consecutive failures and never reboot the host for a missing SIM.
 4. **Fixed USB RNDIS MAC & RAM Leases**: Fixed `host_addr`/`dev_addr` in `/usr/sbin/linux-usb-gadget` and moved `dnsmasq` leases to `/tmp/dnsmasq.leases` to prevent DHCP exhaustion and Windows re-enumeration.
-5. **Cold-Boot SIM Recovery**: `ufi-modem-ready.sh` & `modem_ctl.py` automatically recover `no-atr-received (3)` and `possibly-removed (6)` via SIM MUX reset + QMI UIM power cycle and synchronize initial EPS bearer APN.
+5. **Cold boot**. `sim_slot.py` checks DMS and the Slot 1 application only. See the 2026-12-26 entry for limits and logging. Keep the initial EPS bearer APN in sync before dialing.
 6. **`wcn36xx` & Asymmetric LTE Tuning**: Disabled BMPS power-save, enabled HT20 Short-GI + 4-core RPS/XPS + 4 MB TCP windows + `iptables` downlink DSCP -> TID 0 normalization; exposed LTE `B1/B3/B5` band locking for congested cells.
 7. **3-Layer Anti-Stale-Cache Deployment**: `deploy_ufi_manager.py` stamps current `mtime` into tar headers (avoiding `1970-01-01` HTTP `304` mismatches), `app.py` sends `Cache-Control: no-cache, no-store`, and `index.html` versions static assets.
 
@@ -47,7 +47,18 @@
 
 ## 4. Milestones (M0–M12.1 and maintenance)
 
+### 2026-12-26 External SIM, ModemManager compatibility and DNS startup
+
+- Check external Slot 1 and ModemManager separately. If the slot reports `absent`, `power-down` or `no-atr-received`, check the card response first. If UIM reports `present/ready` with primary GW on Slot 1 but legacy DMS reports `not-present` and PIN status error 37, ModemManager 1.20.4 can incorrectly report `sim-missing`. The optional patch below addresses this case.
+- DMS can remain in `shutting-down` at boot. Confirm twice, request online once and verify. Select the mux once. Networking and DNS can start during the UIM handshake. Runtime radio-off uses low power, with a persistent marker to inhibit the next modem boot. Successful activation requires a ready external application and a valid MM SIM object. Avoid toggle stress tests.
+- `/run/ufi-slot1-attempt` is shared across the boot. Allow one startup OFF/ON pair for sustained missing ATR or possible removal. Only request ON if already powered down. If a pair leaves the card powered down, wait at least 120 seconds and confirm again before allowing one more ON. Never power-cycle missing, locked, starting or unknown cards. The worker rechecks a ready card before a single stale-service reprobe. Dashboard refresh does not reset hardware. Inspect the 12 sanitized summaries in `/var/lib/ufi-manager/sim-startup.log` and `sim-health` events. Use boot uptime before clock sync.
+- Python releases the file lock before launching the recovery script but retains its asyncio lock. The script owns the process lock. Exit 75 means busy, 3 skipped and 2 card unready. Always verify actual state. Delayed dialing checks registration, SIM, airplane mode and data guards. Arrange alternate connectivity and verify the queue, database and disk sync before interrupting a router's DNS server.
+- **Hardware compatibility.** Some 410 dongles may have electrical compatibility issues with certain SIM cards. Software cannot guarantee reliable detection for every combination. Avoid repeated slot power cycles.
+- See the [optional system compatibility patch](FLASH_AND_RECOVERY.md#mm-uim). The Python deployment leaves the distribution daemon intact. Use this build only for confirmed DMS error 37 with UIM ready. The launcher falls back to the packaged executable if either binary changes. Recheck compatibility after upgrades.
+
 ### 2026-12-25 Roaming SMS diagnostics, QMI fallback & AdGuard host DNS
+
+> Historical notes. The 2026-12-26 policy supersedes earlier multi-cycle retries, resets in status reads and shutdown sequences.
 
 - **Roaming registration & SMS timeout boundary (zero data used)**:
   - Verified `roam_guard_enabled=true`, `mobile_data_enabled=false`, `wwan0` `DOWN`, and `rx_bytes`/`tx_bytes` both `0` throughout diagnostics.
@@ -75,8 +86,8 @@
   - `modem_ctl.py` shares `/run/ufi-modem-recover.lock` (`fcntl.flock`) with `ufi-modem-recover.sh`; `reset_modem(hard=False)` stops `ModemManager` before `low-power` → UIM cycle → `online` → start `ModemManager`; `euicc_*` calls are guarded when `sim_radio_disabled=True`.
   - Watchdog ignores `BUSY` responses when counting `_watchdog_fails` (preventing false reboots); `dns_ctl.py` excludes all `wlan0` IPv6 addresses (including link-local) from `lan_clients`.
   - Added a `0.5 s` mux settle delay before starting MPSS, expanded `ufi-modem-ready.sh` fallback power cycles to `3 × 4.0 s`, and checked `/dev/wwan0qmi0` immediately after `get_status()` restarts `ModemManager` to escalate Linux 6.4 `rpmsg` port drops without waiting out the grace timer.
-- **Hybrid zero-wear SIM stealth toggle (`modem_ctl.py`, `ufi-modem-recover.sh`, `ufi-modem-ready.sh`)**:
-  - Repeated runtime `4080000.remoteproc` stop/start cycles caused stale `qmi-proxy` handles and UIM `power-down (1)` latches (40–120 s recovery). Runtime disable now performs clean 3GPP `IMSI Detach` + RF off (`mmcli --disable`, `--set-power-state-low`, `DMS low-power`, zero SIM VCC wear) while keeping `/etc/ufi-manager/sim-radio-off` + systemd `ConditionPathExists` + `gpio513=1` for full hardware isolation across cold reboots.
+- **Historical hybrid SIM toggle (`modem_ctl.py`, `ufi-modem-recover.sh`, `ufi-modem-ready.sh`)**:
+  - Repeated runtime `4080000.remoteproc` stop/start cycles caused stale `qmi-proxy` handles and UIM `power-down (1)` latches (40–120 s recovery). Runtime disable now performs clean 3GPP `IMSI Detach` + RF off (`mmcli --disable`, `--set-power-state-low`, `DMS low-power`, no explicit UIM power-off) while keeping `/etc/ufi-manager/sim-radio-off` + systemd `ConditionPathExists` + `gpio513=1` for full hardware isolation across cold reboots.
   - `ufi-modem-recover.sh` kills stale `qmi-proxy` on stop; `ufi-modem-ready.sh` wraps `qmicli` with `timeout 6` and logs via `logger`. Three consecutive hardware OFF→ON cycles verified `0.7–0.8 s` to `low-power / detached` and `5.0–5.4 s` back to registered roaming with hard-lock active.
 
 ### 2026-12-22 Single selector for cleaned subscriptions

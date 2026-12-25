@@ -1,82 +1,56 @@
 #!/bin/bash
-# Non-reboot MPSS Baseband Remoteproc Recovery for UFI103S_V02 (MSM8916 Linux 6.4)
-# Heals Linux 6.4 rpmsg WWAN bug where carrier emm-detached / ModemManager restart causes:
-#   "wwan wwan0: port wwan0qmi0 disconnected" -> "No modems were found"
-# Sequence verified on real hardware:
-#   stop ModemManager & rmtfs -> stop 4080000.remoteproc -> re-apply SIM MUX GPIO ->
-#   start 4080000.remoteproc -> start rmtfs -> wait /dev/wwan0qmi0 -> ufi-modem-ready.sh -> start ModemManager.
-set -u
-
-LOCKFILE="/run/ufi-modem-recover.lock"
-exec 9>"$LOCKFILE"
-if ! flock -n 9; then
-    echo "BUSY: modem recovery already in progress"
-    exit 0
-fi
-
+# Explicit MPSS recovery only. WLAN (a204000) and DNS are independent.
+set -eu
+exec 9>>/run/ufi-modem-recover.lock
+flock -n 9 || { echo "BUSY: modem recovery already in progress"; exit 75; }
 if [ -f /etc/ufi-manager/sim-radio-off ]; then
     echo "SKIPPED: SIM radio manually disabled"
-    exit 0
+    exit 3
 fi
 
-echo "[1/5] Stopping ModemManager & rmtfs..."
-systemctl stop ModemManager 2>/dev/null || true
-systemctl stop rmtfs 2>/dev/null || true
+fail() { echo "ERR: $1" >&2; exit 1; }
+# Restore the modem services even on a failed intermediate step.
+restore() {
+    [ ! -f /etc/ufi-manager/sim-radio-off ] || return 0
+    systemctl start --no-block rmtfs ModemManager >/dev/null 2>&1 || true
+}
+trap restore EXIT
+systemctl stop ModemManager || fail "ModemManager stop"
+systemctl stop rmtfs || fail "rmtfs stop"
 pkill -x qmi-proxy 2>/dev/null || true
 sleep 0.5
 
-# Locate 4080000.remoteproc (q6v5-mss) state node
-RPROC_STATE=""
-for d in /sys/devices/platform/soc@0/4080000.remoteproc/remoteproc/remoteproc*/state /sys/class/remoteproc/remoteproc*/state; do
-    [ -f "$d" ] || continue
-    rdir="$(dirname "$d")"
-    rname="$(cat "$rdir/name" 2>/dev/null || true)"
-    if echo "$d $rname" | grep -qiE "4080000|mss|modem"; then
-        RPROC_STATE="$d"
-        break
-    fi
-done
-
-if [ -n "$RPROC_STATE" ]; then
-    echo "[2/5] Bouncing MPSS remoteproc ($RPROC_STATE)..."
-    CUR_ST="$(cat "$RPROC_STATE" 2>/dev/null || true)"
-    if [ "$CUR_ST" = "running" ]; then
-        echo stop > "$RPROC_STATE" 2>/dev/null || true
+# Do not match generic remoteproc names. Only the exact modem is eligible.
+for d in /sys/class/remoteproc/remoteproc*; do
+    [ "$(cat "$d/name" 2>/dev/null || true)" = 4080000.remoteproc ] || continue
+    if [ "$(cat "$d/state")" = running ]; then
+        echo stop > "$d/state" || fail "MPSS stop"
         sleep 1.5
     fi
-    /usr/local/sbin/ufi-sim-mux.sh 2>/dev/null || true
-    echo start > "$RPROC_STATE" 2>/dev/null || true
-else
-    echo "[2/5] WARN: MPSS remoteproc sysfs not found, re-applying SIM MUX..."
-    /usr/local/sbin/ufi-sim-mux.sh 2>/dev/null || true
-fi
-
-echo "[3/5] Starting rmtfs & waiting for /dev/wwan0qmi0..."
-systemctl start rmtfs 2>/dev/null || true
-for _ in $(seq 1 48); do
-    [ -e /dev/wwan0qmi0 ] && break
-    sleep 0.25
+    break
 done
-
-if [ ! -e /dev/wwan0qmi0 ]; then
-    echo "ERR: /dev/wwan0qmi0 failed to re-enumerate"
-    systemctl start ModemManager 2>/dev/null || true
-    exit 1
+/usr/local/sbin/ufi-sim-mux.sh || fail "external SIM mux"
+sleep 0.5
+# rmtfs -P owns the remoteproc on this image. Do not start it twice.
+systemctl start rmtfs || fail "rmtfs start"
+slot_rc=0
+/usr/local/sbin/ufi-modem-ready.sh || slot_rc=$?
+systemctl reset-failed ModemManager >/dev/null 2>&1 || true
+systemctl start ModemManager || fail "ModemManager start"
+trap - EXIT
+[ -e /dev/wwan0qmi0 ] || fail "QMI port unavailable"
+if [ "$slot_rc" -ne 0 ]; then
+    echo "WARN: Slot 1 not ready (status $slot_rc)"
+    exit "$slot_rc"
 fi
-
-echo "[4/5] Initializing DMS online & UIM slot 1..."
-/usr/local/sbin/ufi-modem-ready.sh 2>/dev/null || true
-
-echo "[5/5] Starting ModemManager & waiting for modem probe..."
-systemctl reset-failed ModemManager 2>/dev/null || true
-systemctl start ModemManager 2>/dev/null || true
-for _ in $(seq 1 24); do
-    if mmcli -L 2>/dev/null | grep -q "/Modem/"; then
-        echo "OK: MPSS & /dev/wwan0qmi0 recovered and modem detected"
+deadline=$((SECONDS + 18))
+while (( SECONDS < deadline )); do
+    mid=$(timeout 3 mmcli -L 2>/dev/null | sed -n 's|.*/Modem/\([0-9][0-9]*\).*|\1|p' | head -1)
+    if [ -n "$mid" ] && timeout 3 mmcli -m "$mid" -K 2>/dev/null | grep -Eq '^modem\.generic\.sim[[:space:]]*:[[:space:]]*/.*/SIM/[0-9]+'; then
+        echo "OK: MPSS, QMI and SIM detected"
         exit 0
     fi
     sleep 0.5
 done
-
-echo "WARN: /dev/wwan0qmi0 present, ModemManager still probing"
-exit 0
+echo "WARN: Slot 1 ready, ModemManager has no SIM object yet"
+exit 2
