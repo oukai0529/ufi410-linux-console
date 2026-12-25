@@ -292,7 +292,7 @@ class UfiApp:
                     pass
 
                 # 24/7 Baseband & Data Self-Healing Watchdog
-                if self.modem.is_sim_radio_disabled():
+                if self.modem.is_sim_radio_disabled() or self.modem.is_sim_busy():
                     self._missing_modem_ticks = 0
                     self._watchdog_fails = 0
                 elif self.db.get_setting("watchdog_enabled", True) and not self.db.get_setting("airplane_mode", False):

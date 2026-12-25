@@ -48,7 +48,7 @@ if [ -f /etc/ufi-manager/sim-radio-off ]; then
     exit 0
 fi
 
-set_gpio 512 0 && set_gpio 513 0 && set_gpio 514 1 && set_gpio 515 0 || {
+set_gpio 512 0 && set_gpio 514 1 && set_gpio 513 0 && set_gpio 515 0 || {
     echo "Failed to select the external SIM slot" >&2
     exit 1
 }

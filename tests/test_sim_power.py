@@ -84,6 +84,44 @@ class SimPowerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "start")
                 self.assertTrue(any(c == ["systemctl", "start", "rmtfs"] for c in calls))
                 self.assertTrue(any(c == ["systemctl", "start", "ModemManager"] for c in calls))
+                self.assertTrue(mc.is_sim_busy())
+
+    async def test_concurrent_sim_heal_runs_once_without_modem_ready(self):
+        import asyncio
+        db = FakeDB({"roam_guard_enabled": True, "mobile_data_enabled": False})
+        mc = modem_ctl.ModemController(db, mock.Mock())
+        mc._signal_setup_done.add("0")
+        calls = []
+
+        async def fake_mm_json(args, timeout=15):
+            if args == ["-m", "0"]:
+                return {
+                    "modem": {
+                        "generic": {"state": "failed", "state-failed-reason": "sim-missing", "sim": "--", "bearers": []},
+                        "3gpp": {},
+                    }
+                }
+            return None
+
+        async def fake_run(cmd, timeout=10):
+            calls.append(cmd)
+            if "--uim-get-card-status" in cmd:
+                await asyncio.sleep(0.05)
+                return 0, "Slot [1]:\n\tCard state: 'present'\n\tApplication state: 'ready'\n", ""
+            return 0, "", ""
+
+        with mock.patch.object(mc, "get_modem_id", return_value="0"), \
+             mock.patch.object(mc, "_mm_json", side_effect=fake_mm_json), \
+             mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run), \
+             mock.patch.object(modem_ctl.shutil, "which", return_value="/usr/bin/qmicli"), \
+             mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: p != modem_ctl.SIM_RADIO_OFF_FLAG):
+            await asyncio.gather(mc.get_status(), mc.get_status())
+
+        restart_calls = [c for c in calls if c == ["systemctl", "restart", "ModemManager"]]
+        ready_calls = [c for c in calls if "/usr/local/sbin/ufi-modem-ready.sh" in c]
+        self.assertEqual(len(restart_calls), 1)
+        self.assertEqual(len(ready_calls), 0)
+        self.assertTrue(mc.is_sim_busy())
 
 
 if __name__ == "__main__":

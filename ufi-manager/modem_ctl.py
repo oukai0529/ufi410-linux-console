@@ -52,6 +52,8 @@ class ModemController:
         self._mode_applied_modems: set[str] = set()
         self._last_sim_heal_ts: float = 0.0
         self._no_atr_retried: bool = False
+        self._sim_heal_attempts: int = 0
+        self._sim_reenable_grace_until: float = 0.0
         self._euicc_lock = asyncio.Lock()
         self._recover_lock = asyncio.Lock()
         self._last_status: dict = {}
@@ -179,6 +181,9 @@ class ModemController:
     def is_sim_radio_disabled(self) -> bool:
         return bool(self.db.get_setting("sim_radio_disabled", False)) or os.path.exists(SIM_RADIO_OFF_FLAG)
 
+    def is_sim_busy(self) -> bool:
+        return self._recover_lock.locked() or (time.time() < self._sim_reenable_grace_until)
+
     def _find_mpss_state_path(self) -> str | None:
         import glob
         candidates = sorted(
@@ -254,6 +259,8 @@ class ModemController:
                 return True, "SIM 卡与蜂窝基带已物理关闭（不连基站，断电重启保持关闭）"
 
             # Re-enable SIM radio & MPSS
+            self._sim_reenable_grace_until = time.time() + 45.0
+            self._sim_heal_attempts = 0
             if os.path.exists(SIM_RADIO_OFF_FLAG):
                 os.remove(SIM_RADIO_OFF_FLAG)
             self.db.set_setting("sim_radio_disabled", False)
@@ -294,9 +301,11 @@ class ModemController:
             for _ in range(20):
                 rc, out, _ = await run_cmd(["mmcli", "-L"], timeout=6)
                 if rc == 0 and "/Modem/" in out:
+                    await asyncio.sleep(2.0)
                     break
                 await asyncio.sleep(0.5)
 
+            self._sim_reenable_grace_until = time.time() + 30.0
             self.db.log_event("info", "modem", "已重新开启 SIM 卡与基带射频，等待驻网收信")
             return True, "SIM 卡与蜂窝基带已重新开启，约 10–15 秒后完成驻网并可接收短信"
 
@@ -375,32 +384,42 @@ class ModemController:
         failed_reason = _clean_mm(gen.get("state-failed-reason", ""))
         if sim_info["present"]:
             self._no_atr_retried = False
+            self._sim_heal_attempts = 0
         if (
             cur_state == "failed"
             and failed_reason == "sim-missing"
-            and (time.time() - self._last_sim_heal_ts) > 60
+            and not self.is_sim_busy()
+            and (time.time() - self._last_sim_heal_ts) > 45
+            and self._sim_heal_attempts < 3
             and shutil.which("qmicli")
             and os.path.exists("/dev/wwan0qmi0")
         ):
-            rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
-            if rc_u == 0 and "Card state: 'present'" not in out_u and not self._no_atr_retried:
-                self._no_atr_retried = True
-                if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
-                    await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
-                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=6)
-                await asyncio.sleep(1.0)
-                await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=6)
-                await asyncio.sleep(2.5)
-                rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
-            if rc_u == 0 and "Card state: 'present'" in out_u and "Application state: 'ready'" in out_u:
-                self._last_sim_heal_ts = time.time()
-                self._modem_id = None
-                self._signal_setup_done.clear()
-                self._mode_applied_modems.clear()
-                self.db.log_event("info", "modem", "检测到物理 SIM/eUICC 已就绪，自动唤醒 DMS/UIM 并重启 ModemManager")
-                if os.path.exists("/usr/local/sbin/ufi-modem-ready.sh"):
-                    await run_cmd(["/usr/local/sbin/ufi-modem-ready.sh"], timeout=20)
-                await run_cmd(["systemctl", "restart", "ModemManager"], timeout=20)
+            async with self._recover_lock:
+                if (
+                    not self.is_sim_radio_disabled()
+                    and (time.time() - self._last_sim_heal_ts) > 45
+                    and self._sim_heal_attempts < 3
+                ):
+                    self._last_sim_heal_ts = time.time()
+                    self._sim_heal_attempts += 1
+                    rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
+                    if rc_u == 0 and "Card state: 'present'" not in out_u:
+                        self._no_atr_retried = True
+                        if os.path.exists("/usr/local/sbin/ufi-sim-mux.sh"):
+                            await run_cmd(["/usr/local/sbin/ufi-sim-mux.sh"], timeout=5)
+                        await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-off=1"], timeout=6)
+                        await asyncio.sleep(1.0)
+                        await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-sim-power-on=1"], timeout=6)
+                        await asyncio.sleep(2.5)
+                        rc_u, out_u, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--uim-get-card-status"], timeout=6)
+                    if rc_u == 0 and "Card state: 'present'" in out_u and "Application state: 'ready'" in out_u:
+                        self._modem_id = None
+                        self._signal_setup_done.clear()
+                        self._mode_applied_modems.clear()
+                        self._sim_reenable_grace_until = time.time() + 25.0
+                        self.db.log_event("info", "modem", "检测到物理 SIM/eUICC 已就绪，自动唤醒 DMS 并重启 ModemManager")
+                        await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--dms-set-operating-mode=online"], timeout=8)
+                        await run_cmd(["systemctl", "restart", "ModemManager"], timeout=20)
 
         # Auto-enable modem for SMS & Voice registration when SIM is present and not in airplane mode
         # (Important: keeps mobile data OFF when roam_guard or mobile_data_enabled=False, only registers voice/SMS!)
@@ -811,6 +830,7 @@ class ModemController:
                     return False, f"基带恢复正在进行中 ({detail})"
                 ok = (rc == 0) and os.path.exists("/dev/wwan0qmi0")
                 if ok:
+                    self._sim_reenable_grace_until = time.time() + 30.0
                     self.db.log_event("info", "watchdog", f"基带 MPSS 热恢复成功: {detail}")
                     return True, f"基带底层热恢复成功 ({detail})"
                 self.db.log_event("error", "watchdog", f"基带 MPSS 热恢复未就绪: {detail}", out + "\n" + err)

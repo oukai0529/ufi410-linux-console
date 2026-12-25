@@ -85,6 +85,10 @@
   - `ufi-sim-mux.sh`、`ufi-modem-ready.sh` 与 `ufi-modem-recover.sh` 均已识别该标志；`modem_ctl.py` 新增 `set_sim_radio_disabled()`（关闭顺序：写标志 → 断开数据 → QMI `low-power` 注销并断 `UIM` 供电 → 停 `ModemManager`/`rmtfs` → 停 `4080000.remoteproc` [绝不触碰 WiFi `a204000.remoteproc`] → 设 `gpio513=1, gpio514=0` 物理断开外置卡槽；开启按逆序完整恢复）。
   - `app.py` 看门狗在关闭状态下静音且不触发重启自愈；智能 LED 不再误报黄灯告警（上级 WiFi 在线保持绿灯常亮）；新增 `POST /api/cellular/sim-power` 与管理台首页快捷开关、`#simOffBanner` 及蜂窝页启停按钮。
   - 同步更新 `scripts/gen_docs_screenshots.py` mock 字段，新增 `tests/test_sim_power.py` 与 `tests/test_boot.py` 标志位回归测试；真机原件已备份至 `/root/ufi-before-sim-power-20261225/`（含 `SHA256SUMS`）。
+- **SIM 重启竞态修复 (`modem_ctl.py` / `app.py` / `ufi-sim-mux.sh`)**：
+  - 新增 `is_sim_busy()` 看门狗宽限窗（重新开启 SIM 后保留 30–45s 静音窗口，防止 5s 看门狗在 MPSS 初始化中途误触发 `recover_mpss()`）。
+  - 为 `get_status()` 内的 `sim-missing` 自愈逻辑加装 `_recover_lock` 串行锁与次数上限（`<= 3`），并在 QMI 已返回 `Card state: 'present'` / `Application state: 'ready'` 时仅唤醒 DMS 与重启 `ModemManager`（不再重复调用 `ufi-modem-ready.sh` 误断卡槽供电）。
+  - 调整 `ufi-sim-mux.sh` 引脚顺序为先选通外置卡槽（`gpio514=1`）再使能多路开关（`gpio513=0`），避免模拟开关切换毛刺。
 
 ### 2026-12-21 启动故障排查
 

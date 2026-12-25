@@ -65,6 +65,10 @@
   - Updated `ufi-sim-mux.sh`, `ufi-modem-ready.sh`, and `ufi-modem-recover.sh` to honor the flag. `modem_ctl.py` implements `set_sim_radio_disabled()` (disable order: persist flag -> drop data -> QMI `low-power` & `UIM` power off -> stop `ModemManager`/`rmtfs` -> stop `4080000.remoteproc` [never touching WiFi `a204000.remoteproc`] -> set `gpio513=1, gpio514=0`; enable reverses cleanly).
   - Silenced watchdog recovery while disabled, prevented false yellow LED alarms (green solid while upstream WiFi is healthy), added `POST /api/cellular/sim-power`, dashboard toggle, `#simOffBanner`, and cellular tab buttons.
   - Updated `scripts/gen_docs_screenshots.py` mocks, added `tests/test_sim_power.py` and flag tests in `tests/test_boot.py`; original device files backed up to `/root/ufi-before-sim-power-20261225/` with `SHA256SUMS`.
+- **SIM re-enable race-condition fixes (`modem_ctl.py`, `app.py`, `ufi-sim-mux.sh`)**:
+  - Added `is_sim_busy()` grace window (30–45 s after re-enable or MPSS recovery) so the 5 s watchdog never triggers `recover_mpss()` mid-initialization.
+  - Serialized `get_status()` `sim-missing` self-healing behind `_recover_lock` with a bounded retry count (`<= 3`); when QMI already reports `present/ready`, only set DMS online and restart `ModemManager` instead of re-running `ufi-modem-ready.sh` (avoids redundant UIM power cycles).
+  - Reordered `ufi-sim-mux.sh` pin writes to select the external slot (`gpio514=1`) before enabling the mux (`gpio513=0`).
 
 ### 2026-12-22 Single selector for cleaned subscriptions
 
