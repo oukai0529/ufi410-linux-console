@@ -77,6 +77,51 @@ def _get_primary_lan_ip() -> str:
     return "192.168.68.1"
 
 
+def _get_primary_lan_ipv6() -> str:
+    """Return first non-link-local IPv6 on wlan0 if present."""
+    try:
+        import subprocess
+        out = subprocess.check_output(["ip", "-6", "-o", "addr", "show", "dev", "wlan0", "scope", "global"], text=True, timeout=3)
+        m = re.search(r"inet6\s+([0-9a-fA-F:]+)/", out)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return ""
+
+
+def _read_resolv_nameservers() -> list[str]:
+    try:
+        txt = Path("/etc/resolv.conf").read_text(encoding="utf-8", errors="ignore")
+        return [l.split()[1].strip() for l in txt.splitlines() if l.strip().startswith("nameserver ") and len(l.split()) >= 2]
+    except Exception:
+        return []
+
+
+def _extract_lan_clients(stats: dict | None, qlog: dict | None, self_ips: set[str]) -> list[str]:
+    """Extract unique external LAN client IPs seen in AGH stats/querylog (exclude loopback & self probe IPs)."""
+    seen: list[str] = []
+    skip = {"127.0.0.1", "::1", "localhost", ""} | self_ips
+
+    def _add(ip: str):
+        ip = str(ip or "").strip()
+        if not ip or ip in skip or ip.startswith("127."):
+            return
+        if ip not in seen:
+            seen.append(ip)
+
+    if isinstance(stats, dict):
+        for entry in (stats.get("top_clients") or []):
+            if isinstance(entry, dict):
+                for k in entry.keys():
+                    _add(k)
+    if isinstance(qlog, dict):
+        for item in (qlog.get("data") or []):
+            if isinstance(item, dict):
+                _add(item.get("client", ""))
+    return seen
+
+
 def _read_agh_rss_mb() -> tuple[int | None, float]:
     """Read AdGuardHome PID and RSS memory (MB) from /proc."""
     try:
@@ -312,6 +357,54 @@ class DnsController:
             Path(conf).write_text("\n".join(lines) + "\n", encoding="utf-8")
         await run_cmd(["systemctl", "restart", "dnsmasq"], timeout=10)
 
+    async def _sync_host_dns(self, agh_enabled: bool):
+        """Point the stick's active upstream NM WiFi connection at local AdGuard Home (with public fallback)."""
+        rc, out, _ = await run_cmd(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"], timeout=6)
+        if rc != 0 or not out.strip():
+            return
+        conn_name = ""
+        for line in out.splitlines():
+            parts = line.split(":")
+            if len(parts) >= 3 and parts[1] == "802-11-wireless" and parts[2] == "wlan0":
+                conn_name = parts[0]
+                break
+        if not conn_name:
+            return
+        rc2, cur_out, _ = await run_cmd(
+            ["nmcli", "-t", "-f", "ipv4.dns,ipv4.ignore-auto-dns,ipv6.ignore-auto-dns", "connection", "show", conn_name],
+            timeout=6,
+        )
+        cur_txt = cur_out if rc2 == 0 else ""
+        if agh_enabled:
+            want_dns = "127.0.0.1 223.5.5.5"
+            if ("127.0.0.1" in cur_txt) and ("ipv4.ignore-auto-dns:yes" in cur_txt) and ("ipv6.ignore-auto-dns:yes" in cur_txt):
+                return
+            rc3, _, _ = await run_cmd(
+                [
+                    "nmcli", "connection", "modify", conn_name,
+                    "ipv4.dns", want_dns,
+                    "ipv4.ignore-auto-dns", "yes",
+                    "ipv6.ignore-auto-dns", "yes",
+                ],
+                timeout=8,
+            )
+            if rc3 == 0:
+                await run_cmd(["nmcli", "device", "reapply", "wlan0"], timeout=10)
+        else:
+            if ("ipv4.ignore-auto-dns:no" in cur_txt) and ("ipv6.ignore-auto-dns:no" in cur_txt) and ("127.0.0.1" not in cur_txt):
+                return
+            rc3, _, _ = await run_cmd(
+                [
+                    "nmcli", "connection", "modify", conn_name,
+                    "ipv4.dns", "",
+                    "ipv4.ignore-auto-dns", "no",
+                    "ipv6.ignore-auto-dns", "no",
+                ],
+                timeout=8,
+            )
+            if rc3 == 0:
+                await run_cmd(["nmcli", "device", "reapply", "wlan0"], timeout=10)
+
     async def enable_service(self, enabled: bool) -> tuple[bool, str]:
         if not os.path.exists(AGH_BIN):
             return False, "AdGuard Home 二进制文件未安装 (/opt/AdGuardHome/AdGuardHome)"
@@ -330,10 +423,12 @@ class DnsController:
                     break
                 except Exception:
                     await asyncio.sleep(0.5)
+            await self._sync_host_dns(True)
             self.db.set_setting("adguard_enabled", True)
             self.db.log_event("info", "dns", "已开启 AdGuard Home 全屋去广告 & 防污染 DNS (Port 53)")
             return True, "AdGuard Home 已开启并接管 53 端口"
         else:
+            await self._sync_host_dns(False)
             await run_cmd(["systemctl", "stop", "adguardhome"], timeout=10)
             await run_cmd(["systemctl", "disable", "adguardhome"], timeout=10)
             await self._sync_dnsmasq_port(False)
@@ -344,6 +439,9 @@ class DnsController:
     async def get_status(self) -> dict:
         installed = os.path.exists(AGH_BIN)
         lan_ip = _get_primary_lan_ip()
+        lan_ipv6 = _get_primary_lan_ipv6()
+        host_ns = _read_resolv_nameservers()
+        host_dns_self = bool(host_ns and host_ns[0] == "127.0.0.1")
         pid, rss_mb = _read_agh_rss_mb()
         running = pid is not None
         res = {
@@ -352,6 +450,11 @@ class DnsController:
             "pid": pid,
             "rss_mb": rss_mb,
             "lan_ip": lan_ip,
+            "lan_ipv6": lan_ipv6,
+            "host_dns_self": host_dns_self,
+            "host_nameservers": host_ns,
+            "lan_clients": [],
+            "lan_clients_count": 0,
             "agh_web_url": f"http://{lan_ip}:3000",
             "protection_enabled": False,
             "version": "",
@@ -425,12 +528,18 @@ class DnsController:
                         "domain": qinfo.get("name", ""),
                         "qtype": qinfo.get("type", ""),
                         "client": item.get("client", ""),
-                        "blocked": "Filtered" in reason,
+                        "blocked": reason.startswith("Filtered"),
                         "reason": reason,
                         "elapsed_ms": round(float(item.get("elapsedMs", 0) or 0), 1),
                         "upstream": item.get("upstream", ""),
                     })
                 res["recent_logs"] = logs
+            self_ips = {"192.168.69.1", lan_ip}
+            if lan_ipv6:
+                self_ips.add(lan_ipv6)
+            lan_clients = _extract_lan_clients(stats if isinstance(stats, dict) else None, qlog if isinstance(qlog, dict) else None, self_ips)
+            res["lan_clients"] = lan_clients
+            res["lan_clients_count"] = len(lan_clients)
         except Exception as e:
             res["api_error"] = str(e)
         return res
@@ -569,10 +678,11 @@ class DnsController:
             return False, str(e)
 
     async def sync_self_rewrites(self):
-        """Keep ufi.local/ufi.lan/ufi.home pointing to the stick's active wlan0 IP when AGH is running."""
+        """Keep ufi.local/ufi.lan/ufi.home pointing to the stick's active wlan0 IP and host DNS pointing at AGH."""
         pid, _ = _read_agh_rss_mb()
         if pid is None:
             return
+        await self._sync_host_dns(True)
         lan_ip = _get_primary_lan_ip()
         try:
             rws = await self._api("GET", "/control/rewrite/list")

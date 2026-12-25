@@ -67,6 +67,20 @@
 
 ## 4. 里程碑进度（M0–M12.1 及后续维护）
 
+### 2026-12-25 漫游 SMS 诊断、QMI 兜底与 AdGuard DNS 本机接管
+
+- **漫游驻网与 SMS 超时边界确认（零流量消耗）**：
+  - 确认 `roam_guard_enabled=true`、`mobile_data_enabled=false`、`wwan0` 保持 `DOWN`、`rx_bytes/tx_bytes` 均为 `0`，无任何漫游流量消耗。
+  - 在 MCC/MNC `45507` 漫游驻留 `46011` LTE 场景下，周边扫描无 2G/3G 回落网络（`46000`/`46001` 禁止接入）。`UFI103_CT 20220801` 固件不含 VoLTE/IMS 与 CDMA2000 1x。实测调试日志下 `ModemManager` 通过 `QMI WMS Raw Send (0x0020)` 发送 `gsm-wcdma-point-to-point` 短信后等待 45 秒无 `RP-ACK`/错误 TLV，最终超时（`Timeout was reached`）。需要收发短信的漫游卡建议放入支持 VoLTE 的手机交叉验证账户状态与 IMS 短信依赖。
+- **蜂窝状态与恢复逻辑修复 (`ufi-manager/modem_ctl.py`)**：
+  - 新增 `get_qmi_serving_system()` 兜底：当 `ModemManager` 滞后显示 `enabling` / `--` 时，直接读取 QMI NAS 服务系统状态补全 `registration_state`、`is_roaming`、`operator_code`、`operator_name` 与 `access_tech`，确保漫游硬锁及时生效并标记 `qmi_reg_fallback`。
+  - `_get_active_apn()` 补充 `45507` -> `ctnet` 映射；SMS 创建与发送失败时将具体错误信息写入 `system_events`；修复 `recover_mpss()` 误将 `BUSY:` 输出判为恢复成功的问题。
+- **AdGuard Home DNS 诊断修复 (`ufi-manager/dns_ctl.py` / `static/{index.html,app.js}`)**：
+  - 排查确认 `adguardhome.service`（`v1.0.2`，`104,050` 条 `anti-AD` 规则，约 `52 MB` RSS）运行与拦截均正常，此前无查询痕迹与无感知效果的根因在于：上级路由器 DHCP 与 IPv6 RDNSS 未将局域网设备指向本机 IP，且本机 `/etc/resolv.conf` 仍沿用上游 DNS。
+  - 新增 `_sync_host_dns()`：启用时为当前 `wlan0` WiFi 配置 `ipv4.dns "127.0.0.1 223.5.5.5"` 与 `ignore-auto-dns yes`（禁用时还原），并在状态接口返回 `lan_ipv6`、`host_dns_self`、`host_nameservers`、`lan_clients` 与 `lan_clients_count`；修复查询日志将 `NotFilteredNotFound` 误判为 `blocked: true` 的判定（改用 `reason.startswith("Filtered")`）。
+  - 前端 `tab-dns` 新增 `dnsClientBanner`：局域网客户端数为 0 时提示路由器 DHCP、IPv6 RDNSS 与本机代理 DNS 检查项；有客户端接入时展示已识别 IP 列表。同步更新 `scripts/gen_docs_screenshots.py` mock 字段并新增 `tests/test_hk_dns.py` 回归测试（全部通过）。
+  - 真机原始文件已备份至 `/root/ufi-before-hk-dns-20261225/`（含 `SHA256SUMS`）。
+
 ### 2026-12-21 启动故障排查
 
 - 通电后长时间蓝白灯时，Debian 和 USB 网卡可用。ext4 已回放日志，错误计数为 0，SQLite 只读完整性和外键检查通过。没有重刷或还原原机镜像。

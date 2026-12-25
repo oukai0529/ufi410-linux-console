@@ -107,6 +107,36 @@ class ModemController:
             info["radio"] = m_ri.group(1)
         return info
 
+    async def get_qmi_serving_system(self) -> dict:
+        """Read serving system registration/roaming directly from QMI NAS as a fallback when ModemManager lags."""
+        if not shutil.which("qmicli") or not os.path.exists("/dev/wwan0qmi0"):
+            return {}
+        rc, out, _ = await run_cmd(["qmicli", "-d", "/dev/wwan0qmi0", "-p", "--nas-get-serving-system"], timeout=6)
+        if rc != 0 or not out:
+            return {}
+        info: dict = {}
+        m_reg = re.search(r"Registration state:\s*'([^']+)'", out)
+        m_roam = re.search(r"Roaming status:\s*'([^']+)'", out)
+        m_cs = re.search(r"CS:\s*'([^']+)'", out)
+        m_ps = re.search(r"PS:\s*'([^']+)'", out)
+        m_mcc = re.search(r"Current PLMN:.*?MCC:\s*'(\d+)'", out, re.S)
+        m_mnc = re.search(r"Current PLMN:.*?MNC:\s*'(\d+)'", out, re.S)
+        m_desc = re.search(r"Current PLMN:.*?Description:\s*'([^']*)'", out, re.S)
+        if m_reg:
+            info["reg_state"] = m_reg.group(1)
+        if m_roam:
+            info["roaming_on"] = m_roam.group(1).lower() == "on"
+        if m_cs:
+            info["cs"] = m_cs.group(1)
+        if m_ps:
+            info["ps"] = m_ps.group(1)
+        if m_mcc and m_mnc:
+            mnc = m_mnc.group(1).zfill(2)
+            info["plmn"] = f"{m_mcc.group(1)}{mnc}"
+        if m_desc and m_desc.group(1).strip():
+            info["operator_name"] = m_desc.group(1).strip()
+        return info
+
     async def get_qmi_signal_info(self) -> dict:
         if not shutil.which("qmicli") or not os.path.exists("/dev/wwan0qmi0"):
             return {}
@@ -278,6 +308,21 @@ class ModemController:
 
         rf_band = await self.get_qmi_rf_band()
         reg_state = _clean_mm(g3.get("registration-state", ""))
+        op_name = _clean_mm(g3.get("operator-name", "")) or sim_info.get("operator_name", "")
+        op_code = _clean_mm(g3.get("operator-code", ""))
+        # QMI NAS fallback: ModemManager can lag in 'unknown'/'enabling' while MPSS is already registered/roaming.
+        qmi_fallback_used = False
+        if (not reg_state or reg_state in ("unknown", "idle")) and sim_info["present"]:
+            qss = await self.get_qmi_serving_system()
+            if qss.get("reg_state") == "registered":
+                reg_state = "roaming" if qss.get("roaming_on") else "home"
+                qmi_fallback_used = True
+                if not op_code and qss.get("plmn"):
+                    op_code = qss["plmn"]
+                if not op_name and qss.get("operator_name"):
+                    op_name = qss["operator_name"]
+                if cur_state in ("enabled", "searching"):
+                    cur_state = "registered"
         is_roaming = reg_state == "roaming"
 
         sq = gen.get("signal-quality", {})
@@ -289,6 +334,8 @@ class ModemController:
             access_tech_str = ", ".join(x for x in access_tech if _clean_mm(x))
         else:
             access_tech_str = _clean_mm(access_tech)
+        if not access_tech_str and rf_band.get("radio"):
+            access_tech_str = str(rf_band["radio"]).lower()
 
         mfr = _clean_mm(gen.get("manufacturer", ""))
         mdl = _clean_mm(gen.get("model", ""))
@@ -314,10 +361,11 @@ class ModemController:
             "signal_percent": sig_pct,
             "signal_detail": signal_detail,
             "rf_band": rf_band,
-            "operator_name": _clean_mm(g3.get("operator-name", "")) or sim_info.get("operator_name", ""),
-            "operator_code": _clean_mm(g3.get("operator-code", "")),
+            "operator_name": op_name,
+            "operator_code": op_code,
             "registration_state": reg_state,
             "is_roaming": is_roaming,
+            "qmi_reg_fallback": qmi_fallback_used,
             "own_numbers": gen.get("own-numbers", []),
             "sim": sim_info,
             "bearer": bearer_info,
@@ -462,6 +510,7 @@ class ModemController:
             "45403": ("ctnet", "", "", "ipv4v6"),
             "45407": ("ctnet", "", "", "ipv4v6"),
             "45431": ("ctnet", "", "", "ipv4v6"),
+            "45507": ("ctnet", "", "", "ipv4v6"),
             "23410": ("giffgaff.com", "gg", "p", "ipv4"),
         }
         if code in fallback_map:
@@ -604,8 +653,12 @@ class ModemController:
             self.db.log_event("warn", "watchdog", f"执行基带 MPSS 底层热恢复 ({reason})")
             if os.path.exists("/usr/local/sbin/ufi-modem-recover.sh"):
                 rc, out, err = await run_cmd(["/usr/local/sbin/ufi-modem-recover.sh"], timeout=55)
+                combined = (out or err).strip()
+                detail = combined.splitlines()[-1] if combined else ""
+                if "BUSY:" in detail:
+                    self.db.log_event("warn", "watchdog", f"基带热恢复已在运行中: {detail}")
+                    return False, f"基带恢复正在进行中 ({detail})"
                 ok = (rc == 0) and os.path.exists("/dev/wwan0qmi0")
-                detail = (out or err).strip().splitlines()[-1] if (out or err).strip() else ""
                 if ok:
                     self.db.log_event("info", "watchdog", f"基带 MPSS 热恢复成功: {detail}")
                     return True, f"基带底层热恢复成功 ({detail})"
@@ -696,11 +749,14 @@ class ModemController:
         arg = f"number='{_mm_escape(number)}',text='{_mm_escape(text)}'"
         rc, out, err = await run_cmd(["mmcli", "-m", mid, f"--messaging-create-sms={arg}"], timeout=15)
         if rc != 0:
+            reason = (err or out).strip()
+            self.db.log_event("error", "sms", f"创建短信失败 -> {number}", reason)
             db_id, _ = self.db.add_sms("out", number, text, sim_iccid=sim_iccid, operator=operator, status="failed")
-            return False, f"创建短信失败: {err or out}", db_id
+            return False, f"创建短信失败: {reason}", db_id
 
         m = re.search(r"/SMS/(\d+)", out)
         if not m:
+            self.db.log_event("error", "sms", f"无法解析短信对象路径 -> {number}", out.strip())
             db_id, _ = self.db.add_sms("out", number, text, sim_iccid=sim_iccid, operator=operator, status="failed")
             return False, f"无法解析短信 ID: {out}", db_id
 
@@ -711,7 +767,11 @@ class ModemController:
         status = "sent" if rc2 == 0 else "failed"
         db_id, _ = self.db.add_sms("out", number, text, modem_sms_id=sid, sim_iccid=sim_iccid, operator=operator, status=status)
         if rc2 != 0:
-            return False, f"发送失败: {err2 or out2}", db_id
+            reason = (err2 or out2).strip()
+            op_disp = st.get("operator_name", "") or operator
+            reg_disp = st.get("registration_state", "")
+            self.db.log_event("error", "sms", f"短信发送失败 -> {number} ({op_disp} {reg_disp})".strip(), reason)
+            return False, f"发送失败: {reason}", db_id
         return True, "短信已发送", db_id
 
     # ---------------- VOICE AUTO-REJECT ----------------

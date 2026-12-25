@@ -1269,6 +1269,45 @@ async function loadDns() {
     document.getElementById("dnsRulesCnt").textContent = d.running ? d.total_rules.toLocaleString() : "--";
     document.getElementById("dnsLanIp").textContent = d.lan_ip || "192.168.68.1";
 
+    const banner = document.getElementById("dnsClientBanner");
+    if (banner) {
+      if (!d.running) {
+        banner.style.display = "none";
+      } else {
+        banner.style.display = "block";
+        const clients = Array.isArray(d.lan_clients) ? d.lan_clients : [];
+        const lanCnt = Number(d.lan_clients_count ?? clients.length);
+        const lanIp = esc(d.lan_ip || "192.168.68.1");
+        const hostOk = d.host_dns_self ? `<span class="pill ok">本机已接管</span>` : `<span class="pill warn">本机未走本地 DNS</span>`;
+        if (lanCnt > 0) {
+          const preview = clients.slice(0, 8).map(ip => `<span class="pill pill-sq mono">${esc(ip)}</span>`).join(" ");
+          banner.style.borderColor = "var(--ok, #16a34a)";
+          banner.innerHTML = `
+            <div class="row-between" style="flex-wrap:wrap;gap:8px">
+              <div class="row" style="gap:8px;flex-wrap:wrap">
+                <span class="pill ok">已接管 ${lanCnt} 台局域网设备</span>
+                ${hostOk}
+                <span class="stat-sub" style="margin:0">AdGuard Home 正在为以下客户端提供过滤与防污染解析：</span>
+              </div>
+              <div class="row" style="gap:6px;flex-wrap:wrap">${preview}</div>
+            </div>`;
+        } else {
+          banner.style.borderColor = "#d97706";
+          banner.innerHTML = `
+            <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <span class="pill warn">暂无局域网设备接入 DNS</span>
+              ${hostOk}
+              <b style="font-size:13px">AdGuard Home 服务与 ${Number(d.total_rules || 0).toLocaleString()} 条规则均正常，但手机/电脑尚未把 DNS 指向 ${lanIp}</b>
+            </div>
+            <div class="stat-sub" style="line-height:1.7">
+              1. <b>路由器全局生效（推荐）</b>：登录路由器后台 → LAN/DHCP 设置，将主 DNS 设为 <code class="mono">${lanIp}</code>（备用 DNS 留空或填 <code class="mono">223.5.5.5</code>）；<b>若路由器下发了 IPv6 DNS (RDNSS)，请同时关闭或改指向本机</b>，否则手机/Win11 会优先走 IPv6 绕过去广告。<br/>
+              2. <b>单台设备快速测试</b>：在手机/电脑 WiFi 设置中将 DNS 改为手动 <code class="mono">${lanIp}</code>，然后刷新本页即可看到拦截计数与来源 IP。<br/>
+              3. <b>代理客户端提示</b>：开启 FlClash/Clash 时，客户端自带 DNS 会接管域名解析，不会默认经过本机；如需同时生效，请将客户端上游 DNS/直连 DNS 设为 <code class="mono">${lanIp}</code>。
+            </div>`;
+        }
+      }
+    }
+
     const link = document.getElementById("dnsNativeLink");
     if (link) link.href = `http://${location.hostname}:3000`;
 

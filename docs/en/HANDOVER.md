@@ -47,6 +47,20 @@
 
 ## 4. Milestones (M0–M12.1 and maintenance)
 
+### 2026-12-25 Roaming SMS diagnostics, QMI fallback & AdGuard host DNS
+
+- **Roaming registration & SMS timeout boundary (zero data used)**:
+  - Verified `roam_guard_enabled=true`, `mobile_data_enabled=false`, `wwan0` `DOWN`, and `rx_bytes`/`tx_bytes` both `0` throughout diagnostics.
+  - With a `45507` SIM roaming on `46011` LTE, scanning found no 2G/3G fallback networks (`46000`/`46001` forbidden). The `UFI103_CT 20220801` modem firmware lacks VoLTE/IMS and CDMA2000 1x. Debug logging confirmed `ModemManager` sent `QMI WMS Raw Send (0x0020)` (`gsm-wcdma-point-to-point`) and timed out after 45 s with no `RP-ACK` or error TLV (`Timeout was reached`). Cross-test roaming SIMs needing SMS in a VoLTE-capable handset to verify carrier account status and IMS dependency.
+- **Modem state & recovery fixes (`ufi-manager/modem_ctl.py`)**:
+  - Added `get_qmi_serving_system()` fallback so `registration_state`, `is_roaming`, `operator_code`, `operator_name`, and `access_tech` stay accurate (with `qmi_reg_fallback=True`) whenever `ModemManager` lags on `enabling`/`--`, keeping roaming hard-lock engaged.
+  - Added `45507` -> `ctnet` to `_get_active_apn()`, logged exact SMS create/send errors to `system_events`, and fixed `recover_mpss()` so `BUSY:` output is treated as failure rather than success.
+- **AdGuard Home DNS diagnostics & fixes (`ufi-manager/dns_ctl.py`, `static/{index.html,app.js}`)**:
+  - Confirmed `adguardhome.service` (`v1.0.2`, `104,050` `anti-AD` rules, `~52 MB` RSS) resolves and blocks ads normally. Zero queries occurred because the upstream router DHCP and IPv6 RDNSS did not point LAN clients at the device IP, and the device's own `/etc/resolv.conf` still used upstream DNS.
+  - Added `_sync_host_dns()` to configure active `wlan0` WiFi profiles with `ipv4.dns "127.0.0.1 223.5.5.5"` and `ignore-auto-dns yes` when enabled (reverting on disable). Exposed `lan_ipv6`, `host_dns_self`, `host_nameservers`, `lan_clients`, and `lan_clients_count` in status API, and fixed query log classification (`reason.startswith("Filtered")`) so `NotFilteredNotFound` is no longer marked as blocked.
+  - Added `dnsClientBanner` in `tab-dns` (guidance banner when 0 LAN clients, active client IP badges otherwise), updated `scripts/gen_docs_screenshots.py` mocks to match live fields, and added regression tests in `tests/test_hk_dns.py`.
+  - Original device files backed up to `/root/ufi-before-hk-dns-20261225/` with `SHA256SUMS`.
+
 ### 2026-12-22 Single selector for cleaned subscriptions
 
 - Eight AI rules used to take priority and route traffic through an independent selector whose first option determined the default region. In `sub_cleaner.py`, `_build_routing()` now builds one main selector. The built-in rules keep `GEOSITE,private`, `GEOSITE,cn` and `GEOIP,CN` direct, followed by `MATCH,🚀 节点选择`. The builder normalizes custom proxy targets and preserves direct and block actions. Stored settings, probes, ranking, regional grouping and scheduling are unchanged.
