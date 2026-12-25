@@ -5,6 +5,10 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
+## [v1.2.0] - 2026-12-25
+
+- Add lightweight pure-frontend EN/ZH toggle (static/i18n.js, zero device overhead), 58 bilingual demo screenshots (29 EN + 29 ZH), hybrid zero-wear SIM stealth toggle (0.7s off / 5s on), QMI NAS roaming fallback, and dual-stack AdGuard Home host DNS sync / 新增纯前端轻量级中英双语切换（static/i18n.js，设备零额外开销）、58 张双语脱敏截图（29 EN + 29 ZH）、混合式零磨损 SIM 隐身开关（关闭 0.7s / 开启 5s）、QMI NAS 漫游兜底及 AdGuard Home 双栈本机 DNS 同步
+
 ## [Unreleased]
 
 - 清洗订阅移除独立 AI 组及八条站点分流规则。所有代理连接跟随 `🚀 节点选择`。保留局域网和国内直连、地区内故障切换、手动选点和服务检测。更新订阅后请重连。
