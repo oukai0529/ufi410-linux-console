@@ -298,12 +298,13 @@ async function loadDashboard() {
     const devName = cfg.device_name || "UFI103S-410";
     document.getElementById("brandName").textContent = devName;
 
-    const opName = m.operator_name || (m.sim?.present ? "搜网中" : "未插卡/无基带");
-    const regOk = ["home", "roaming"].includes(m.registration_state);
-    const dotCls = regOk ? "" : (m.sim?.present ? "warn" : "danger");
+    const simOff = !!(m.sim_radio_disabled || cfg.sim_radio_disabled);
+    const opName = simOff ? "SIM 已关闭 (隐身)" : (m.operator_name || (m.sim?.present ? "搜网中" : "未插卡/无基带"));
+    const regOk = !simOff && ["home", "roaming"].includes(m.registration_state);
+    const dotCls = simOff ? "warn" : (regOk ? "" : (m.sim?.present ? "warn" : "danger"));
     document.getElementById("brandDot").className = `status-dot ${dotCls}`;
     document.getElementById("topOperator").innerHTML = `<span class="status-dot ${dotCls}"></span>${esc(opName)}`;
-    document.getElementById("topSignal").textContent = `信号 ${m.signal_percent ?? "--"}%`;
+    document.getElementById("topSignal").textContent = simOff ? "信号 --" : `信号 ${m.signal_percent ?? "--"}%`;
 
     const topTempEl = document.getElementById("topTemp");
     if (s.cpu_temp_c != null) {
@@ -316,9 +317,11 @@ async function loadDashboard() {
       topTempEl.textContent = `CPU ${s.cpu_cur_mhz ?? "--"} MHz`;
     }
 
-    // Roam Banner
+    // SIM Power-off Banner & Roam Banner
+    const simOffBanner = document.getElementById("simOffBanner");
+    if (simOffBanner) simOffBanner.style.display = simOff ? "flex" : "none";
     const rb = document.getElementById("roamBanner");
-    if (m.is_roaming) {
+    if (!simOff && m.is_roaming) {
       rb.style.display = "flex";
       document.getElementById("roamBannerText").textContent =
         `运营商 ${opName} (${m.operator_code || "-"})。${m.roam_guard_active ? "防漫游硬锁已阻断蜂窝数据，可放心收发短信。" : "注意：防漫游锁已关闭，移动数据可能产生漫游费用！"}`;
@@ -331,7 +334,9 @@ async function loadDashboard() {
 
     // KPI cards
     document.getElementById("dOp").textContent = opName;
-    document.getElementById("dReg").textContent = `${m.state || "-"} · ${m.registration_state || "-"} · ${m.access_tech || "-"}`;
+    document.getElementById("dReg").textContent = simOff
+      ? "SIM 与基带已物理断电 · 不连基站"
+      : `${m.state || "-"} · ${m.registration_state || "-"} · ${m.access_tech || "-"}`;
     document.getElementById("dSig").textContent = `${m.signal_percent ?? 0}%`;
     updateSignalBars(m.signal_percent);
     const sd = m.signal_detail || {};
@@ -347,6 +352,14 @@ async function loadDashboard() {
       `待发 ${data.counts?.queue_pending ?? 0} · 已发 ${data.counts?.queue_sent ?? 0} · 失败 ${data.counts?.queue_failed ?? 0}`;
 
     // Switches
+    const swSim = document.getElementById("swSimPower");
+    if (swSim) swSim.checked = !simOff;
+    const simHint = document.getElementById("dSimPowerHint");
+    if (simHint) {
+      simHint.textContent = simOff
+        ? "已物理切断 SIM 供电与射频（隐身中，重启保持关闭），收验证码时重新开启"
+        : "关闭后物理切断 SIM 供电与射频，不向基站注册（重启保持关闭），收验证码时再开启";
+    }
     document.getElementById("swRoamGuard").checked = !!cfg.roam_guard_enabled;
     document.getElementById("swMobileData").checked = !!cfg.mobile_data_enabled;
     document.getElementById("swCallReject").checked = !!cfg.call_auto_reject;
@@ -436,6 +449,22 @@ async function loadDashboard() {
   }
 }
 
+async function onToggleSimPower(enabled) {
+  const sw = document.getElementById("swSimPower");
+  if (sw) sw.disabled = true;
+  try {
+    toast(enabled
+      ? "正在重新供电 SIM 卡并启动基带（约 10–15 秒）..."
+      : "正在优雅注销基站并物理关闭 SIM 卡与射频...");
+    const res = await api("/api/cellular/sim-power", { method: "POST", body: { enabled: !!enabled } });
+    toast(res.message);
+  } catch (e) {
+    toast(e.message, "err");
+  } finally {
+    if (sw) sw.disabled = false;
+    loadDashboard();
+  }
+}
 async function onToggleRoamGuard(enabled) {
   await postAction("/api/cellular/roam-guard", { enabled }, enabled ? "正在启用漫游防扣费硬锁..." : "已关闭漫游保护（注意资费）");
 }

@@ -71,6 +71,7 @@ def build_demo_api_payloads() -> dict:
         "/api/dashboard": {
             "modem": {
                 "present": True,
+                "sim_radio_disabled": False,
                 "imei": "860012345678901",
                 "own_numbers": ["+86 138 0013 8000"],
                 "operator_name": "CMCC",
@@ -132,6 +133,7 @@ def build_demo_api_payloads() -> dict:
             "settings": {
                 "device_name": "UFI103S-410",
                 "roam_guard_enabled": True,
+                "sim_radio_disabled": False,
                 "mobile_data_enabled": False,
                 "call_auto_reject": True,
                 "preferred_mode": "auto",

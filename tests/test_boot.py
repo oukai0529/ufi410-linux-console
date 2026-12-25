@@ -144,6 +144,37 @@ class BootTests(unittest.TestCase):
         self.run_script("ufi-sim-mux.sh")
         self.assertEqual((pin / "direction").read_text().strip(), "high")
 
+    def test_mux_and_ready_respect_sim_radio_off_flag(self):
+        flag = self.work / "etc/ufi-manager/sim-radio-off"
+        flag.write_text("1\n", encoding="utf-8")
+        for number in range(512, 516):
+            pin = self.work / f"sys/class/gpio/gpio{number}"
+            pin.mkdir(parents=True)
+            (pin / "direction").write_text("out")
+            (pin / "value").write_text("1" if number == 514 else "0")
+        rproc = self.work / "sys/devices/platform/soc@0/4080000.remoteproc/remoteproc/remoteproc0"
+        rproc.mkdir(parents=True)
+        (rproc / "name").write_text("4080000.remoteproc")
+        (rproc / "state").write_text("running")
+
+        self.run_script("ufi-sim-mux.sh")
+        self.assertEqual((self.work / "sys/class/gpio/gpio513/value").read_text().strip(), "1")
+        self.assertEqual((self.work / "sys/class/gpio/gpio514/value").read_text().strip(), "0")
+        self.assertEqual((rproc / "state").read_text().strip(), "stop")
+
+        ready_calls = self.work / "ready_calls"
+        ready_code = (ROOT / "scripts/ufi-modem-ready.sh").read_text(encoding="utf-8")
+        for directory in ("etc", "usr", "dev"):
+            ready_code = ready_code.replace(f"/{directory}/", f"./{directory}/")
+        stub_qmi = 'qmicli() { echo "qmicli $*" >> ready_calls; }\n'
+        proc = subprocess.run(
+            [BASH, "--noprofile", "--norc", "-s"],
+            input=stub_qmi + ready_code, encoding="utf-8",
+            cwd=self.work, capture_output=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertFalse(ready_calls.exists())
+
     def test_usb_restart_sets_addresses_before_adding_adb(self):
         code = (ROOT.parent / "scripts/linux-usb-gadget").read_text(encoding="utf-8")
         # Represent the configfs link by a marker file, including on Windows

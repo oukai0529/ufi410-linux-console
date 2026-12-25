@@ -89,7 +89,7 @@ class ModemAndDnsTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(mc, "get_modem_id", return_value="0"), \
              mock.patch.object(mc, "_mm_json", side_effect=fake_mm_json), \
              mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run), \
-             mock.patch.object(modem_ctl.os.path, "exists", return_value=True), \
+             mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: p != modem_ctl.SIM_RADIO_OFF_FLAG), \
              mock.patch.object(modem_ctl.shutil, "which", return_value="/usr/bin/qmicli"):
             st = await mc.get_status()
 
@@ -133,7 +133,7 @@ class ModemAndDnsTests(unittest.IsolatedAsyncioTestCase):
         async def fake_run(cmd, timeout=55):
             return 0, "BUSY: modem recovery already in progress\n", ""
 
-        with mock.patch.object(modem_ctl.os.path, "exists", return_value=True), \
+        with mock.patch.object(modem_ctl.os.path, "exists", side_effect=lambda p: p != modem_ctl.SIM_RADIO_OFF_FLAG), \
              mock.patch.object(modem_ctl, "run_cmd", side_effect=fake_run):
             ok, msg = await mc.recover_mpss("test")
         self.assertFalse(ok)

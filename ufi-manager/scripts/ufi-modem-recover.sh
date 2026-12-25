@@ -14,6 +14,11 @@ if ! flock -n 9; then
     exit 0
 fi
 
+if [ -f /etc/ufi-manager/sim-radio-off ]; then
+    echo "SKIPPED: SIM radio manually disabled"
+    exit 0
+fi
+
 echo "[1/5] Stopping ModemManager & rmtfs..."
 systemctl stop ModemManager 2>/dev/null || true
 systemctl stop rmtfs 2>/dev/null || true

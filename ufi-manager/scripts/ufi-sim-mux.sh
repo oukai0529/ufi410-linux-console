@@ -32,6 +32,22 @@ set_gpio() {
     fi
 }
 
+if [ -f /etc/ufi-manager/sim-radio-off ]; then
+    set_gpio 513 1 || true
+    set_gpio 514 0 || true
+    for d in /sys/devices/platform/soc@0/4080000.remoteproc/remoteproc/remoteproc*/state /sys/class/remoteproc/remoteproc*/state; do
+        [ -f "$d" ] || continue
+        rname="$(cat "$(dirname "$d")/name" 2>/dev/null || true)"
+        if echo "$d $rname" | grep -qiE "4080000|mss|modem"; then
+            if [ "$(cat "$d" 2>/dev/null || true)" = "running" ]; then
+                echo stop > "$d" 2>/dev/null || true
+            fi
+            break
+        fi
+    done
+    exit 0
+fi
+
 set_gpio 512 0 && set_gpio 513 0 && set_gpio 514 1 && set_gpio 515 0 || {
     echo "Failed to select the external SIM slot" >&2
     exit 1

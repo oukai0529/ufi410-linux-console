@@ -80,6 +80,11 @@
   - 新增 `_sync_host_dns()`：启用时为当前 `wlan0` WiFi 配置 `ipv4.dns "127.0.0.1 223.5.5.5"` 与 `ignore-auto-dns yes`（禁用时还原），并在状态接口返回 `lan_ipv6`、`host_dns_self`、`host_nameservers`、`lan_clients` 与 `lan_clients_count`；修复查询日志将 `NotFilteredNotFound` 误判为 `blocked: true` 的判定（改用 `reason.startswith("Filtered")`）。
   - 前端 `tab-dns` 新增 `dnsClientBanner`：局域网客户端数为 0 时提示路由器 DHCP、IPv6 RDNSS 与本机代理 DNS 检查项；有客户端接入时展示已识别 IP 列表。同步更新 `scripts/gen_docs_screenshots.py` mock 字段并新增 `tests/test_hk_dns.py` 回归测试（全部通过）。
   - 真机原始文件已备份至 `/root/ufi-before-hk-dns-20261225/`（含 `SHA256SUMS`）。
+- **SIM 物理断电与基带射频隐身关闭 (`sim_radio_disabled`)**：
+  - 新增持久化标志 `/etc/ufi-manager/sim-radio-off` 与 SQLite 设置 `sim_radio_disabled`，配套 `rmtfs.service.d/sim-radio-off.conf` 与 `ModemManager.service.d/sim-radio-off.conf`（`ConditionPathExists=!/etc/ufi-manager/sim-radio-off`），确保断电重启后在任何时刻均不会向基站发起注册。
+  - `ufi-sim-mux.sh`、`ufi-modem-ready.sh` 与 `ufi-modem-recover.sh` 均已识别该标志；`modem_ctl.py` 新增 `set_sim_radio_disabled()`（关闭顺序：写标志 → 断开数据 → QMI `low-power` 注销并断 `UIM` 供电 → 停 `ModemManager`/`rmtfs` → 停 `4080000.remoteproc` [绝不触碰 WiFi `a204000.remoteproc`] → 设 `gpio513=1, gpio514=0` 物理断开外置卡槽；开启按逆序完整恢复）。
+  - `app.py` 看门狗在关闭状态下静音且不触发重启自愈；智能 LED 不再误报黄灯告警（上级 WiFi 在线保持绿灯常亮）；新增 `POST /api/cellular/sim-power` 与管理台首页快捷开关、`#simOffBanner` 及蜂窝页启停按钮。
+  - 同步更新 `scripts/gen_docs_screenshots.py` mock 字段，新增 `tests/test_sim_power.py` 与 `tests/test_boot.py` 标志位回归测试；真机原件已备份至 `/root/ufi-before-sim-power-20261225/`（含 `SHA256SUMS`）。
 
 ### 2026-12-21 启动故障排查
 

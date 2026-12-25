@@ -4,6 +4,10 @@
 # retries UIM slot 1 power-cycle up to 2 times if Slot 1 latches no-atr-received or possibly-removed.
 set -u
 
+if [ -f /etc/ufi-manager/sim-radio-off ]; then
+    exit 0
+fi
+
 /usr/local/sbin/ufi-sim-mux.sh >/dev/null 2>&1 || true
 
 for _ in $(seq 1 48); do

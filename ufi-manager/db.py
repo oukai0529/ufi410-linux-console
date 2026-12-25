@@ -27,6 +27,7 @@ DEFAULT_SETTINGS = {
     "roam_guard_enabled": True,  # CRITICAL: prevent expensive giffgaff roaming data leaks
     "roam_guard_blocked_iccids": [],  # extra ICCIDs where mobile data is always blocked
     "mobile_data_enabled": False,  # safe default until user explicitly turns on
+    "sim_radio_disabled": False,  # persistent hardware SIM power-off / stealth mode
     "airplane_mode": False,
     "preferred_mode": "auto",  # 'auto' (2g|3g|4g pref 4g), '4g', '3g4g', '3g', '2g'
     "lte_band_lock": "all",  # 'all', 'b1', 'b3', 'b5', 'b1_b3', 'b3_b5'

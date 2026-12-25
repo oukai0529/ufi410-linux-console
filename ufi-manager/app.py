@@ -292,7 +292,10 @@ class UfiApp:
                     pass
 
                 # 24/7 Baseband & Data Self-Healing Watchdog
-                if self.db.get_setting("watchdog_enabled", True) and not self.db.get_setting("airplane_mode", False):
+                if self.modem.is_sim_radio_disabled():
+                    self._missing_modem_ticks = 0
+                    self._watchdog_fails = 0
+                elif self.db.get_setting("watchdog_enabled", True) and not self.db.get_setting("airplane_mode", False):
                     qmi_missing = not os.path.exists("/dev/wwan0qmi0")
                     modem_missing = not st.get("present")
                     if qmi_missing or modem_missing:
@@ -399,8 +402,9 @@ class UfiApp:
             except Exception:
                 pass
             cell_online = bool((st.get("bearer") or {}).get("connected"))
-            modem_bad = (not st.get("present")) or (self._missing_modem_ticks >= 2)
-            sim_missing = st.get("present") and not (st.get("sim") or {}).get("present", True)
+            sim_off = bool(st.get("sim_radio_disabled")) or self.modem.is_sim_radio_disabled()
+            modem_bad = (not sim_off) and ((not st.get("present")) or (self._missing_modem_ticks >= 2))
+            sim_missing = (not sim_off) and st.get("present") and not (st.get("sim") or {}).get("present", True)
             has_pending_fwd = False
             try:
                 with self.db.conn() as c:
@@ -436,7 +440,7 @@ class UfiApp:
             # Priority 7: Upstream WiFi STA Online (calm solid green)
             elif sta_online:
                 color, pattern = "green", "solid"
-                label = "绿灯常亮 · 上级 WiFi 在线健康"
+                label = "绿灯常亮 · 上级 WiFi 在线（SIM 已隐身关闭）" if sim_off else "绿灯常亮 · 上级 WiFi 在线健康"
             # Priority 8: Pure 4G Hotspot Online (solid cyan)
             elif cell_online:
                 color, pattern = "cyan", "solid"
@@ -762,6 +766,7 @@ class UfiApp:
         wifi_st = await self.wifi.get_wifi_status()
         sys_m = get_system_metrics()
         settings = self.db.get_all_settings(redact_secrets=True)
+        settings["sim_radio_disabled"] = self.modem.is_sim_radio_disabled()
         with self.db.conn() as c:
             sms_in_cnt = c.execute("SELECT COUNT(*) FROM sms_messages WHERE direction='in'").fetchone()[0]
             call_cnt = c.execute("SELECT COUNT(*) FROM call_logs").fetchone()[0]
@@ -821,6 +826,16 @@ class UfiApp:
         body = await request.json()
         ok, msg = await self.modem.set_airplane_mode(bool(body.get("on", False)))
         return _json_ok(message=msg) if ok else _json_err(msg)
+
+    async def handle_sim_power(self, request):
+        body = await request.json()
+        if "disabled" in body:
+            disabled = bool(body["disabled"])
+        else:
+            disabled = not bool(body.get("enabled", True))
+        ok, msg = await self.modem.set_sim_radio_disabled(disabled)
+        self._sync_led_indicator(force=True)
+        return _json_ok({"sim_radio_disabled": self.modem.is_sim_radio_disabled()}, msg) if ok else _json_err(msg)
 
     async def handle_modem_reset(self, request):
         try:
@@ -1822,6 +1837,7 @@ class UfiApp:
         app.router.add_post("/api/cellular/scan", self.handle_scan_operators)
         app.router.add_post("/api/cellular/register", self.handle_register_operator)
         app.router.add_post("/api/cellular/airplane", self.handle_airplane)
+        app.router.add_post("/api/cellular/sim-power", self.handle_sim_power)
         app.router.add_post("/api/cellular/reset", self.handle_modem_reset)
         app.router.add_post("/api/cellular/bands", self.handle_band_lock)
         app.router.add_post("/api/cellular/ussd", self.handle_ussd)

@@ -60,6 +60,11 @@
   - Added `_sync_host_dns()` to configure active `wlan0` WiFi profiles with `ipv4.dns "127.0.0.1 223.5.5.5"` and `ignore-auto-dns yes` when enabled (reverting on disable). Exposed `lan_ipv6`, `host_dns_self`, `host_nameservers`, `lan_clients`, and `lan_clients_count` in status API, and fixed query log classification (`reason.startswith("Filtered")`) so `NotFilteredNotFound` is no longer marked as blocked.
   - Added `dnsClientBanner` in `tab-dns` (guidance banner when 0 LAN clients, active client IP badges otherwise), updated `scripts/gen_docs_screenshots.py` mocks to match live fields, and added regression tests in `tests/test_hk_dns.py`.
   - Original device files backed up to `/root/ufi-before-hk-dns-20261225/` with `SHA256SUMS`.
+- **Persistent Hardware SIM Power-Off / Stealth Mode (`sim_radio_disabled`)**:
+  - Added persistent flag `/etc/ufi-manager/sim-radio-off` plus SQLite setting `sim_radio_disabled` and systemd drop-ins (`rmtfs.service.d/sim-radio-off.conf`, `ModemManager.service.d/sim-radio-off.conf` using `ConditionPathExists=!/etc/ufi-manager/sim-radio-off`) so the modem never registers on any cell across reboots while disabled.
+  - Updated `ufi-sim-mux.sh`, `ufi-modem-ready.sh`, and `ufi-modem-recover.sh` to honor the flag. `modem_ctl.py` implements `set_sim_radio_disabled()` (disable order: persist flag -> drop data -> QMI `low-power` & `UIM` power off -> stop `ModemManager`/`rmtfs` -> stop `4080000.remoteproc` [never touching WiFi `a204000.remoteproc`] -> set `gpio513=1, gpio514=0`; enable reverses cleanly).
+  - Silenced watchdog recovery while disabled, prevented false yellow LED alarms (green solid while upstream WiFi is healthy), added `POST /api/cellular/sim-power`, dashboard toggle, `#simOffBanner`, and cellular tab buttons.
+  - Updated `scripts/gen_docs_screenshots.py` mocks, added `tests/test_sim_power.py` and flag tests in `tests/test_boot.py`; original device files backed up to `/root/ufi-before-sim-power-20261225/` with `SHA256SUMS`.
 
 ### 2026-12-22 Single selector for cleaned subscriptions
 

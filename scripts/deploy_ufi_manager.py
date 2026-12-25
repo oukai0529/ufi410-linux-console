@@ -50,6 +50,8 @@ def build_tar_bytes() -> bytes:
         (os.path.join("systemd", "ufi-manager.service"), "etc/systemd/system/ufi-manager.service", 0o644),
         (os.path.join("systemd", "ufi-auto@.service"), "etc/systemd/system/ufi-auto@.service", 0o644),
         (os.path.join("systemd", "adguardhome.service"), "etc/systemd/system/adguardhome.service", 0o644),
+        (os.path.join("systemd", "rmtfs-sim-guard.conf"), "etc/systemd/system/rmtfs.service.d/sim-radio-off.conf", 0o644),
+        (os.path.join("systemd", "modemmanager-sim-guard.conf"), "etc/systemd/system/ModemManager.service.d/sim-radio-off.conf", 0o644),
     ]
     now_ts = int(time.time())
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
