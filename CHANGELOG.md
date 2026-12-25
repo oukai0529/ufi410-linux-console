@@ -1,20 +1,41 @@
 # Changelog
 
-**English** | [简体中文](CHANGELOG.md) *(Bilingual Release Log / 中英双语变更日志)*
+[English](docs/en/CHANGELOG.md) | **中英双语变更日志 · Bilingual release notes**
 
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [Unreleased]
+## [v1.2.1] - 2026-12-26
 
-- 修复外置 SIM 冷启动、重复复位与开关误报，分离 DNS 与识卡启动顺序，基带看门狗不再重启整机。附可选 ModemManager 1.20.4 源码补丁，用于 UIM 就绪但 DMS 报错 37 的情况。底层卡片未应答仍需单独排查。
-- Verify the external SIM and radio after startup, cap power interventions, separate DNS startup from card detection and keep the modem watchdog from rebooting the host. Include an optional ModemManager 1.20.4 source patch for DMS error 37 with a ready UIM. A missing ATR still requires separate diagnosis.
-- 清洗订阅移除独立 AI 组及八条站点分流规则。所有代理连接跟随 `🚀 节点选择`。保留局域网和国内直连、地区内故障切换、手动选点和服务检测。更新订阅后请重连。
-- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available. Refresh the subscription and reconnect.
+### English
+
+- The console now checks external Slot 1 and the modem service before reporting SIM recovery. Refreshing the dashboard never resets the card. If the card repeatedly fails to respond or appears to have been removed, the startup routine may cycle slot power once per boot.
+- Networking and DNS can start while the modem checks the SIM. The modem watchdog limits recovery attempts and no longer reboots the device. Automatic redial respects the mobile data and roaming settings.
+- An optional ModemManager 1.20.4 source patch handles DMS error 37 when UIM already reports a ready card. The standard installer leaves the system daemon in place.
+- Linux tests now use temporary lock files. This fixes the permission errors that blocked the v1.2.0 release build.
+
+Some 410 dongles may have **electrical compatibility issues with certain SIM cards**. Software cannot guarantee reliable detection for every combination. Avoid repeated slot power cycles.
+
+If you **upgrade from v1.1.3**, you also get the English and Chinese interface, SIM radio controls, QMI roaming detection, dual-stack DNS synchronization and unified proxy selection. Refresh the subscription and reconnect to apply the routing changes.
+
+### 简体中文
+
+- 管理台先核实外置 Slot 1 和基带管理服务的状态，再报告识卡恢复。刷新页面不会复位卡片。仅在持续无应答或疑似拔卡时，启动流程才会尝试断电再上电，每次开机最多一次。
+- 网络和 DNS 可以在识卡期间启动。基带看门狗限制恢复次数，不再重启整机。自动重拨会检查移动数据开关和漫游保护设置。
+- 提供可选的 ModemManager 1.20.4 源码补丁，处理 UIM 已就绪但 DMS 报错 37 导致的无卡误报。常规安装保留系统自带的基带管理程序。
+- Linux 测试改用临时锁文件，修复阻碍 v1.2.0 自动发布的权限错误。
+
+部分 410 棒子与某些 SIM 卡之间可能存在**电气兼容性问题**。软件无法保证所有组合都能稳定识卡。请勿反复复位卡槽。
+
+**从 v1.1.3 升级**还可获得中英文界面切换、SIM 射频开关、QMI 漫游检测、双栈 DNS 同步和统一代理节点选择等功能。请刷新订阅并重新连接，使分流变更生效。
 
 ## [v1.2.0] - 2026-12-25
 
-- Add lightweight pure-frontend EN/ZH toggle (static/i18n.js, zero device overhead), 58 bilingual demo screenshots (29 EN + 29 ZH), hybrid zero-wear SIM stealth toggle (0.7s off / 5s on), QMI NAS roaming fallback, and dual-stack AdGuard Home host DNS sync / 新增纯前端轻量级中英双语切换（static/i18n.js，设备零额外开销）、58 张双语脱敏截图（29 EN + 29 ZH）、混合式零磨损 SIM 隐身开关（关闭 0.7s / 开启 5s）、QMI NAS 漫游兜底及 AdGuard Home 双栈本机 DNS 同步
+- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. The first release package with these changes is v1.2.1.
+- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available.
+
+- 此标签新增中英文界面切换、58 张双语示例截图、SIM 射频开关、QMI 漫游检测和双栈 DNS 同步。包含这些改动的首个正式安装包为 v1.2.1。
+- 清洗订阅移除独立 AI 组和八条站点分流规则。所有代理连接跟随 `🚀 节点选择`。保留局域网和国内直连、地区内故障切换、手动选点和服务检测。
 
 ## [v1.1.3] - 2026-12-21
 

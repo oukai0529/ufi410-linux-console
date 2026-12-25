@@ -5,14 +5,21 @@
 All notable changes to **UFI-410 Linux Console (`UFI-Manager`)** are documented here.
 Releases are published automatically via `scripts/release.py` and `.github/workflows/release.yml`.
 
-## [Unreleased]
+## [v1.2.1] - 2026-12-26
 
-- Verify the external SIM and radio after startup, cap power interventions, separate DNS startup from card detection and keep the modem watchdog from rebooting the host. Include an optional ModemManager 1.20.4 source patch for DMS error 37 with a ready UIM. A missing ATR still requires separate diagnosis.
-- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available. Refresh the subscription and reconnect.
+- The console now checks external Slot 1 and the modem service before reporting SIM recovery. Refreshing the dashboard never resets the card. If the card repeatedly fails to respond or appears to have been removed, the startup routine may cycle slot power once per boot.
+- Networking and DNS can start while the modem checks the SIM. The modem watchdog limits recovery attempts and no longer reboots the device. Automatic redial respects the mobile data and roaming settings.
+- An optional ModemManager 1.20.4 source patch handles DMS error 37 when UIM already reports a ready card. The standard installer leaves the system daemon in place.
+- Linux tests now use temporary lock files. This fixes the permission errors that blocked the v1.2.0 release build.
+
+Some 410 dongles may have **electrical compatibility issues with certain SIM cards**. Software cannot guarantee reliable detection for every combination. Avoid repeated slot power cycles.
+
+If you **upgrade from v1.1.3**, you also get the English and Chinese interface, SIM radio controls, QMI roaming detection, dual-stack DNS synchronization and unified proxy selection. Refresh the subscription and reconnect to apply the routing changes.
 
 ## [v1.2.0] - 2026-12-25
 
-- Add lightweight pure-frontend EN/ZH toggle (static/i18n.js, zero device overhead), 58 bilingual demo screenshots (29 EN + 29 ZH), hybrid zero-wear SIM stealth toggle (0.7s off / 5s on), QMI NAS roaming fallback, and dual-stack AdGuard Home host DNS sync / 新增纯前端轻量级中英双语切换（static/i18n.js，设备零额外开销）、58 张双语脱敏截图（29 EN + 29 ZH）、混合式零磨损 SIM 隐身开关（关闭 0.7s / 开启 5s）、QMI NAS 漫游兜底及 AdGuard Home 双栈本机 DNS 同步
+- This tag introduced the English and Chinese interface, 58 demo screenshots, SIM radio controls, QMI roaming detection and dual-stack DNS synchronization. The first release package with these changes is v1.2.1.
+- Removed the separate AI selector and eight service-specific rules. All proxied connections follow `🚀 节点选择`. Local and Chinese direct rules, regional failover, manual selection and service probes remain available.
 
 ## [v1.1.3] - 2026-12-21
 
