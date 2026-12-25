@@ -127,13 +127,14 @@ Keep private patterns in gitignored `build/keys/release_private_patterns.json`. 
 1. **Branch & Secret Hygiene**:
    - Public repo: `https://github.com/oukai0529/ufi410-linux-console`. Always work and release strictly on clean branch **`main`** (**NEVER push legacy `master`**).
    - Never commit real API keys, cookies, SMTP credentials, phone numbers, IMEIs/EIDs, WiFi passwords, proxy URLs, or `build/keys/github_repo_token.txt`.
-2. **Bilingual Docs, Neutral Wording & Compact Diagrams**:
-   - Keep the **on-device Web Console UI Chinese-only** (conserving 4 GB eMMC space), while maintaining **full English + Chinese parity across all Markdown documentation**: whenever editing root Chinese docs (`README_zh.md`, `USER_MANUAL.md`, `FLASH_AND_RECOVERY.md`, `AGENT_DEV_GUIDE.md`, `HANDOVER.md`), synchronize `README.md` and `docs/en/*.md`. English docs reuse the exact same `docs/screenshots/` images.
+2. **Bilingual Docs, Frontend Toggle, Neutral Wording & Compact Diagrams**:
+   - The Web Console includes a lightweight pure-frontend **`中文 / EN`** toggle (`ufi-manager/static/i18n.js`, default `zh`, `localStorage` persisted, observer disconnected in `zh` mode for zero overhead) with zero backend string churn. Whenever adding/changing Chinese UI copy, add its English mapping to `static/i18n.js`.
+   - Maintain **full English + Chinese parity across all Markdown documentation**: default `README.md` is English (linking the 29 English screenshots under `docs/screenshots/en/`), while `README_zh.md` is Chinese (linking the 29 Chinese screenshots under `docs/screenshots/`).
    - Keep wording neutral and engineering-focused across all public docs and new UI labels (avoid personal carrier names, personal locations, or private relay domains).
    - Keep architecture diagrams as **compact borderless ASCII code blocks (<= 71 columns)** rather than oversized Mermaid diagrams.
 3. **Syncing `scripts/gen_docs_screenshots.py` When Modifying UI or APIs**:
-   - `gen_docs_screenshots.py` runs 100% locally with synthetic zero-PII Mock APIs (zero stick load) and includes layered phrase + generic regex sanitization (`sanitize_demo_text()`) across `index.html` and `app.js`.
-   - **Added new `/api/...` endpoints**: Add synthetic mock responses in `build_demo_payloads()` so new UI cards render populated demo data instead of empty placeholders.
+   - `gen_docs_screenshots.py` runs 100% locally with bilingual synthetic zero-PII Mock APIs (`zh` + `en`, zero stick load), generating **58 screenshots** (29 ZH + 29 EN) with layered sanitization (`sanitize_demo_text()`) and an automated English-tab CJK-leak audit.
+   - **Added new `/api/...` endpoints**: Add synthetic mock responses for both `zh` and `en` in `build_demo_api_payloads(lang)` so new UI cards render populated demo data.
    - **Added new top-level sidebar tabs (14+)**: Add them to the Desktop & Mobile capture lists in `gen_docs_screenshots.py` and the gallery tables in `README.md` & `README_zh.md`.
 4. **Standard Test & Bilingual Release Procedure**:
    - Deploy and test on-device via `python scripts/deploy_ufi_manager.py`.

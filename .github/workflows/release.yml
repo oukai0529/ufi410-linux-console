@@ -38,6 +38,7 @@ jobs:
           for script in ufi-manager/scripts/*.sh; do bash -n "$script"; done
           sh -n scripts/linux-usb-gadget
           node --check ufi-manager/static/app.js
+          node --check ufi-manager/static/i18n.js
           python3 -m unittest discover -s tests -v
           python3 scripts/release.py --check --history
 

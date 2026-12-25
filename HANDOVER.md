@@ -207,7 +207,7 @@
 - `docs/screenshots/{desktop,mobile}/` — 由 `scripts/gen_docs_screenshots.py` 自动生成的 29 张零隐私横竖屏示例截图
 - `ufi-manager/` — 自研全功能 Web 控制中心源码：
   - `app.py`、`db.py`、`system_ctl.py`、`modem_ctl.py`、`wifi_ctl.py`、`forwarder.py`、`dns_ctl.py`、`sub_cleaner.py`、`checkin_ctl.py`、`agent_ctl.py`、`market_ctl.py`、`news_ctl.py`
-  - `static/{index.html,style.css,app.js}`（Shadcn UI / Vercel Geist 单套统一响应式 13 模块 SPA，单色 Lucide SVG 图标 + 日出日落自动主题）
+  - `static/{index.html,style.css,app.js,i18n.js}`（Shadcn UI / Vercel Geist 单套统一响应式 13 模块 SPA，单色 Lucide SVG 图标 + 纯前端 `中文 / EN` 实时切换 + 日出日落自动主题）
   - `scripts/{ufi-boot-init.sh,ufi-net-apply.sh,ufi-sim-mux.sh,ufi-modem-ready.sh,ufi-modem-recover.sh,ufi-cli,ufi-agent}`
   - `systemd/{ufi-sim-mux.service,ufi-modem-ready.service,ufi-net-init.service,ufi-manager.service,ufi-auto@.service,adguardhome.service}`
   - `automations/{README.md,00-example.py.sample}`
@@ -220,13 +220,14 @@
 > 1. **分支与保密底线**：
 >    - 公开仓库为 `https://github.com/oukai0529/ufi410-linux-console`，**永远只在干净分支 `main` 上开发、提交和发布**；**严禁推送本地旧 `master` 分支**。
 >    - 任何真实 API Key、Cookie、邮箱授权码、手机号、IMEI/EID、WiFi 密码、机场链接或 `build/keys/github_repo_token.txt` 严禁进入 Git。
-> 2. **文档双语同步、中性措辞与架构图规范**：
->    - **设备端 Web 界面保持纯中文**（不增做多语言以节省 4GB eMMC），但**公开文档始终保持中英双语同步**：改完中文根文档（`README_zh.md`、`USER_MANUAL.md`、`FLASH_AND_RECOVERY.md`、`AGENT_DEV_GUIDE.md`、`HANDOVER.md`）后必须同步更新对应英文版（`README.md` 与 `docs/en/*.md`），英文文档直接复用 `docs/screenshots/` 下的中文示例截图。
+> 2. **文档双语同步、前端双语切换、中性措辞与架构图规范**：
+>    - 设备端 Web 界面内置纯前端轻量级 **`中文 / EN`** 实时切换开关（`static/i18n.js`，默认 `zh`，`localStorage` 持久化，中文模式下断开 `MutationObserver` 零开销），无需改写后端 Python 字符串；新增或修改中文 UI 文案时，同步补充 `static/i18n.js` 对应词条。
+>    - 公开文档始终保持中英双语同步：默认主页为英文 [README.md](README.md)（引用 `docs/screenshots/en/` 下的 29 张英文示例截图），中文主页为 [README_zh.md](README_zh.md)（引用 `docs/screenshots/` 下的 29 张中文示例截图）。
 >    - 所有公开文档及新增前端提示文案一律使用**中性专业技术措辞**（禁止写入特定海外运营商名称、个人所在地/生活习惯、私有中转站域名等个人线索）。
 >    - README 架构图保持**紧凑无右边框代码块（≤ 71 列）**，不使用占满多屏的大块 Mermaid。
 > 3. **修改管理界面或新增接口时的截图生成器同步义务 (`scripts/gen_docs_screenshots.py`)**：
->    - 截图脚本全程在电脑本地运行 Mock API（零设备负载、零真实隐私），并已内置**短语 + 通用关键词正则双层脱敏 (`sanitize_demo_text()`)**，覆盖 `index.html` 与 `app.js`。
->    - **若新增了后端 `/api/...` 接口**：务必顺手在 `gen_docs_screenshots.py` 的 `build_demo_payloads()` 中为新接口补充 100% 虚构脱敏示例数据，避免 README 截图中的新卡片出现空态。
+>    - 截图脚本全程在电脑本地运行双语 Mock API（`zh` + `en`，零设备负载、零真实隐私），自动生成 **58 张截图**（29 中文 + 29 英文）并内置**短语 + 通用关键词正则双层脱敏 (`sanitize_demo_text()`)** 及英文页 CJK 泄漏自动审计。
+>    - **若新增了后端 `/api/...` 接口**：务必顺手在 `gen_docs_screenshots.py` 的 `build_demo_api_payloads(lang)` 中为中英两套模式补充 100% 虚构脱敏示例数据。
 >    - **若新增了第 14+ 个一级侧边栏页面**：务必同步将其加入 `gen_docs_screenshots.py` 的横屏/竖屏截图清单，并补充至 `README.md` 与 `README_zh.md` 的画廊表格中。
 > 4. **标准真机验收与一键发版流（中英双语 Commit/Release）**：
 >    - 改动设备端代码后，先运行 `python scripts/deploy_ufi_manager.py` 部署到 410 设备实测通过；

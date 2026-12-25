@@ -9,7 +9,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/oukai0529/ufi410-linux-console?style=flat-square&color=10b981&label=Release)](https://github.com/oukai0529/ufi410-linux-console/releases)
 [![Release CI](https://img.shields.io/github/actions/workflow/status/oukai0529/ufi410-linux-console/release.yml?style=flat-square&label=Auto%20Release)](https://github.com/oukai0529/ufi410-linux-console/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Platform-MSM8916%20Debian%2012%20ARM64-18181b?style=flat-square)](#hardware-compatibility--known-limitations)
-[![Web UI](https://img.shields.io/badge/UI-Shadcn%20%2F%20Vercel%20Geist%20(Zero%20CDN)-2563eb?style=flat-square)](#ui-gallery-all-13-modules--desktop--mobile)
+[![Web UI](https://img.shields.io/badge/UI-Shadcn%20%2F%20Geist%20(EN%20%2F%20%E4%B8%AD%E6%96%87)-2563eb?style=flat-square)](#ui-gallery-all-13-modules--desktop--mobile)
 [![Footprint](https://img.shields.io/badge/RAM%20RSS-~50%20MB%20Idle-f59e0b?style=flat-square)](#system-architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6366f1?style=flat-square)](LICENSE)
 
@@ -27,12 +27,12 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop/01_dash.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/desktop/00_hero_light.png">
-  <img alt="UFI-410 Linux Console Dashboard" src="docs/screenshots/desktop/01_dash.png" width="96%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/desktop/01_dash.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/en/desktop/00_hero_light.png">
+  <img alt="UFI-410 Linux Console Dashboard" src="docs/screenshots/en/desktop/01_dash.png" width="96%">
 </picture>
 
-<p><sub>Unified responsive <b>Shadcn UI / Vercel Geist</b> SPA (zero external frameworks/CDN) with automatic astronomical sunrise/sunset theme switching. All screenshots are rendered locally on a PC with 100% fictional demo data (zero load on the dongle, zero personal data).</sub></p>
+<p><sub>Unified responsive <b>Shadcn UI / Vercel Geist</b> SPA (zero external frameworks/CDN) with an instant <b>EN / 中文</b> frontend toggle (`static/i18n.js`, zero dongle CPU overhead) and automatic astronomical sunrise/sunset theme switching. All 58 screenshots (29 EN + 29 ZH) are rendered locally on a PC with 100% fictional demo data.</sub></p>
 
 </div>
 
@@ -56,14 +56,14 @@
 ```text
 =======================================================================
 Qualcomm Snapdragon 410 (MSM8916 · 4x A53 · 512MB RAM · 4GB eMMC)
-Debian 12 Bookworm (aarch64 · Linux 6.4 · noatime + volatile journald)
+Debian 12 Bookworm (aarch64 · Linux 6.4 · noatime · volatile journal)
 =======================================================================
-UFI-Manager Web Console & API (Python 3.11 + aiohttp · :80 · ~50MB RSS)
-  ├─ Web UI     : Shadcn UI / Vercel Geist Responsive SPA (Zero CDN)
-  ├─ Cellular   : ModemManager + QMI + lpac v2.3.0 eUICC + Roam Lock
+UFI-Manager Web Console (Python 3.11 + aiohttp · :80 · ~50MB RSS)
+  ├─ Web UI     : Shadcn / Geist SPA (Zero CDN · EN/中文 Toggle)
+  ├─ Cellular   : ModemManager + QMI + lpac eUICC + Stealth SIM Off
   ├─ Forwarder  : SMTP (HTML/CID) / Webhook / Bark / TG / Feishu
   ├─ Wireless   : Smart Upstream STA + 16s AP Fallback + 2s Reset Key
-  ├─ Net Stack  : AdGuard Home (:53) + On-Demand Mihomo (0MB Idle)
+  ├─ Net Stack  : AdGuard Home (:53 v4/v6) + On-Demand Mihomo (0MB)
   ├─ Automation : Multi-Bilibili + Tieba + SVG Market/SGOV + AI Brief
   ├─ AI Agent   : Lightweight Codex Web/CLI Agent + Git Auto-Snapshot
   └─ HW Guard   : TSENS 5-Sensor Thermal + MPSS Watchdog + 7-Color LED
@@ -77,38 +77,38 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 
 ## UI Gallery (All 13 Modules · Desktop & Mobile)
 
-> All 29 screenshots are generated locally on a PC by [`scripts/gen_docs_screenshots.py`](scripts/gen_docs_screenshots.py) using headless Chromium/Edge against the real frontend with 100% synthetic zero-PII mock APIs — **zero load on the dongle** and automatically refreshed on every release. *(Note: The on-device Web Console UI itself stays Chinese-only to keep the 4 GB eMMC footprint minimal.)*
+> All **58 screenshots** (29 English + 29 Chinese) are generated locally on a PC by [`scripts/gen_docs_screenshots.py`](scripts/gen_docs_screenshots.py) using headless Chromium/Edge against the real frontend with 100% synthetic zero-PII mock APIs — **zero load on the dongle** and automatically refreshed on every release. The Web Console features a lightweight pure-frontend **`EN / 中文`** toggle (`static/i18n.js`, zero backend overhead; default `zh`).
 
 ### Featured Views (Desktop Landscape `1440×900`)
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/01_dash.png" alt="Dashboard Dark" />
+      <img src="docs/screenshots/en/desktop/01_dash.png" alt="Dashboard Dark" />
       <br /><sub><b>01 · Dashboard (Dark)</b> — Signal, TSENS thermal, 24h schedule preview & live process manager</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/00_hero_light.png" alt="Dashboard Light" />
+      <img src="docs/screenshots/en/desktop/00_hero_light.png" alt="Dashboard Light" />
       <br /><sub><b>00 · Dashboard (Light)</b> — Zero-polling NOAA astronomical sunrise/sunset auto theme</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/11_intel_market.png" alt="Pure SVG Market & SGOV" />
+      <img src="docs/screenshots/en/desktop/11_intel_market.png" alt="Pure SVG Market & SGOV" />
       <br /><sub><b>11 · Pure-SVG Market & SGOV Ex-Div</b> — Zero-image interactive vector charts & alerts</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/12_term_agent.png" alt="Codex AI Agent" />
+      <img src="docs/screenshots/en/desktop/12_term_agent.png" alt="Codex AI Agent" />
       <br /><sub><b>12 · Lightweight AI Agent (`Codex` Mode)</b> — Multi-model/effort hot-swap + Git rollback</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/09_sub.png" alt="Proxy Subscription Cleaner" />
+      <img src="docs/screenshots/en/desktop/09_sub.png" alt="Proxy Subscription Cleaner" />
       <br /><sub><b>09 · Proxy Subscription Cleaner</b> — On-demand Mihomo, AI unlock, IP purity & Secret Gist</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/desktop/10_checkin.png" alt="Daily Auto Check-in" />
+      <img src="docs/screenshots/en/desktop/10_checkin.png" alt="Daily Auto Check-in" />
       <br /><sub><b>10 · Daily Auto Check-in</b> — Multi-account Bilibili 65-EXP (WBI) & TiebaLite 2-stage sign-in</sub>
     </td>
   </tr>
@@ -119,36 +119,36 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 <br />
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/01_dash.png" alt="Dashboard" /><br /><sub><b>01 · Dashboard (Dark)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/02_cell.png" alt="Cellular & Traffic" /><br /><sub><b>02 · Cellular & Traffic (Roam Hard-Lock / Band Lock / USSD)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/01_dash.png" alt="Dashboard" /><br /><sub><b>01 · Dashboard (Dark)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/02_cell.png" alt="Cellular & Traffic" /><br /><sub><b>02 · Cellular & Traffic (Stealth SIM / Roam Guard / Band Lock / USSD)</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/03_sms.png" alt="SMS Center" /><br /><sub><b>03 · SMS Center (Two-way UTF-8/Multipart SMS)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/04_calls.png" alt="Call Filter & Log" /><br /><sub><b>04 · Call Auto-Reject & Log</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/03_sms.png" alt="SMS Center" /><br /><sub><b>03 · SMS Center (Two-way UTF-8/Multipart SMS)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/04_calls.png" alt="Call Filter & Log" /><br /><sub><b>04 · Call Auto-Reject & Log</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/05_euicc.png" alt="eUICC / eSIM" /><br /><sub><b>05 · eUICC / eSIM Manager (lpac v2.3.0 Web Switching)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/06_fwd.png" alt="Smart Forwarder" /><br /><sub><b>06 · Smart Multi-Channel Forwarder (SMTP / Webhook / Push)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/05_euicc.png" alt="eUICC / eSIM" /><br /><sub><b>05 · eUICC / eSIM Manager (lpac v2.3.0 Web Switching)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/06_fwd.png" alt="Smart Forwarder" /><br /><sub><b>06 · Smart Multi-Channel Forwarder (SMTP / Webhook / Push)</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/07_wifi.png" alt="WiFi & Hotspot" /><br /><sub><b>07 · WiFi & Hotspot (Smart Upstream STA + 16s AP Fallback)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/08_dns.png" alt="AdGuard Home DNS" /><br /><sub><b>08 · AdGuard Home DNS (100k+ Rules + Local Rewrites)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/07_wifi.png" alt="WiFi & Hotspot" /><br /><sub><b>07 · WiFi & Hotspot (Smart Upstream STA + 16s AP Fallback)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/08_dns.png" alt="AdGuard Home DNS" /><br /><sub><b>08 · AdGuard Home DNS (100k+ Rules + Dual-Stack + Local Rewrites)</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/09_sub.png" alt="Proxy Sub Cleaner" /><br /><sub><b>09 · Proxy Subscription Cleaner (On-Demand Mihomo + Gist)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/10_checkin.png" alt="Daily Auto Check-in" /><br /><sub><b>10 · Daily Auto Check-in (Multi-Bilibili + All-Tieba)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/09_sub.png" alt="Proxy Sub Cleaner" /><br /><sub><b>09 · Proxy Subscription Cleaner (On-Demand Mihomo + Gist)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/10_checkin.png" alt="Daily Auto Check-in" /><br /><sub><b>10 · Daily Auto Check-in (Multi-Bilibili + All-Tieba)</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/11_intel_market.png" alt="Market & SGOV" /><br /><sub><b>11a · Market & AI Brief — Pure-SVG Trends & SGOV Ex-Div</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/11b_intel_news.png" alt="AI Frontier Brief" /><br /><sub><b>11b · Market & AI Brief — Low-Cost AI Frontier Digest</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/11_intel_market.png" alt="Market & SGOV" /><br /><sub><b>11a · Market & AI Brief — Pure-SVG Trends & SGOV Ex-Div</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/11b_intel_news.png" alt="AI Frontier Brief" /><br /><sub><b>11b · Market & AI Brief — Low-Cost AI Frontier Digest</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/12_term_agent.png" alt="AI Agent Codex" /><br /><sub><b>12a · AI Agent & Terminal — Codex Chat & Auto Git Snapshots</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/12b_term_shell.png" alt="Root Web Shell" /><br /><sub><b>12b · AI Agent & Terminal — Browser Root Shell</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/12_term_agent.png" alt="AI Agent Codex" /><br /><sub><b>12a · AI Agent & Terminal — Codex Chat & Auto Git Snapshots</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/12b_term_shell.png" alt="Root Web Shell" /><br /><sub><b>12b · AI Agent & Terminal — Browser Root Shell</b></sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/13_sys.png" alt="System Toolbox & RGB LED" /><br /><sub><b>13 · System Toolbox (TSENS Thermal / 7-Color RGB LED / Rescue)</b></sub></td>
-    <td width="50%" align="center"><img src="docs/screenshots/desktop/00_hero_light.png" alt="Light Theme" /><br /><sub><b>00 · Light Theme (Anti-Force-Dark Mobile Compatibility)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/13_sys.png" alt="System Toolbox & RGB LED" /><br /><sub><b>13 · System Toolbox (TSENS Thermal / 7-Color RGB LED / Rescue)</b></sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/en/desktop/00_hero_light.png" alt="Light Theme" /><br /><sub><b>00 · Light Theme (Anti-Force-Dark Mobile Compatibility)</b></sub></td>
   </tr>
 </table>
 </details>
@@ -158,27 +158,27 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 <br />
 <table>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/01_dash.png" width="240" alt="Mobile Dashboard" /><br /><sub><b>01 · Dashboard</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/02_cell.png" width="240" alt="Mobile Cellular" /><br /><sub><b>02 · Cellular & Traffic</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/03_sms.png" width="240" alt="Mobile SMS" /><br /><sub><b>03 · SMS Center</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/01_dash.png" width="240" alt="Mobile Dashboard" /><br /><sub><b>01 · Dashboard</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/02_cell.png" width="240" alt="Mobile Cellular" /><br /><sub><b>02 · Cellular & Traffic</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/03_sms.png" width="240" alt="Mobile SMS" /><br /><sub><b>03 · SMS Center</b></sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/04_calls.png" width="240" alt="Mobile Calls" /><br /><sub><b>04 · Call Filter</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/05_euicc.png" width="240" alt="Mobile eUICC" /><br /><sub><b>05 · eUICC / eSIM</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/06_fwd.png" width="240" alt="Mobile Forwarder" /><br /><sub><b>06 · Smart Forwarder</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/04_calls.png" width="240" alt="Mobile Calls" /><br /><sub><b>04 · Call Filter</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/05_euicc.png" width="240" alt="Mobile eUICC" /><br /><sub><b>05 · eUICC / eSIM</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/06_fwd.png" width="240" alt="Mobile Forwarder" /><br /><sub><b>06 · Smart Forwarder</b></sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/07_wifi.png" width="240" alt="Mobile WiFi" /><br /><sub><b>07 · WiFi & Hotspot</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/08_dns.png" width="240" alt="Mobile DNS" /><br /><sub><b>08 · AdGuard DNS</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/09_sub.png" width="240" alt="Mobile Sub Cleaner" /><br /><sub><b>09 · Sub Cleaner</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/07_wifi.png" width="240" alt="Mobile WiFi" /><br /><sub><b>07 · WiFi & Hotspot</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/08_dns.png" width="240" alt="Mobile DNS" /><br /><sub><b>08 · AdGuard DNS</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/09_sub.png" width="240" alt="Mobile Sub Cleaner" /><br /><sub><b>09 · Sub Cleaner</b></sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/10_checkin.png" width="240" alt="Mobile Check-in" /><br /><sub><b>10 · Auto Check-in</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/11_intel_market.png" width="240" alt="Mobile Market" /><br /><sub><b>11 · Market & AI Brief</b></sub></td>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/12_term_agent.png" width="240" alt="Mobile AI Agent" /><br /><sub><b>12 · AI Agent & Shell</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/10_checkin.png" width="240" alt="Mobile Check-in" /><br /><sub><b>10 · Auto Check-in</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/11_intel_market.png" width="240" alt="Mobile Market" /><br /><sub><b>11 · Market & AI Brief</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/12_term_agent.png" width="240" alt="Mobile AI Agent" /><br /><sub><b>12 · AI Agent & Shell</b></sub></td>
   </tr>
   <tr>
-    <td width="33%" align="center"><img src="docs/screenshots/mobile/13_sys.png" width="240" alt="Mobile Toolbox" /><br /><sub><b>13 · System Toolbox</b></sub></td>
+    <td width="33%" align="center"><img src="docs/screenshots/en/mobile/13_sys.png" width="240" alt="Mobile Toolbox" /><br /><sub><b>13 · System Toolbox</b></sub></td>
     <td width="33%" align="center"><sub><i>Single Unified DOM<br />Zero Horizontal Overflow</i></sub></td>
     <td width="33%" align="center"><sub><i>100% Lucide Monochrome SVG<br />Auto Sunrise/Sunset Theme</i></sub></td>
   </tr>
@@ -192,13 +192,13 @@ Rescue : Native WinUSB ADB & Qualcomm 9008 EDL Firehose
 | Group | Module | Key Capabilities |
 |---|---|---|
 | **Overview** | **01 · Dashboard** | Real-time cellular RSRP/SINR/band, 5-sensor on-chip TSENS thermal telemetry, RAM/ZRAM/eMMC bars, **upcoming 12h/24h/48h task schedule preview**, and **live service & top-process manager** |
-| **Cellular** | **02 · Cellular & Traffic** | **Roaming data hard-lock** (prevents cellular data billing on roaming keep-alive SIMs + permanent ICCID blocklist), LTE FDD `B1/B3/B5` band lock, manual carrier scan, APN presets, USSD (`*100#`), per-SIM monthly quota cutoff |
+| **Cellular** | **02 · Cellular & Traffic** | **Hybrid zero-wear SIM stealth mode** (instant `IMSI Detach` + RF off at runtime; full hardware isolation on cold boot), **roaming data hard-lock**, permanent ICCID blocklist, LTE FDD `B1/B3/B5` band lock, manual scan, APN presets, USSD (`*100#`), quota cutoff |
 | **Cellular** | **03 · SMS Center** | Two-way UTF-8 & multipart SMS send/receive directly from the browser, SQLite deduplication, auto-purge SIM SMS storage to prevent full-SIM rejection |
 | **Cellular** | **04 · Call Filter & Log** | Automatic call rejection with caller-ID logging and forwarding (compatible with CSFB-capable networks; includes hardware no-VoLTE notes & carrier missed-call SMS fallback) |
 | **Cellular** | **05 · eUICC / eSIM** | Bundled isolated `lpac v2.3.0` + `libqmi 1.36` to inspect GSMA SGP.22 removable eUICC card EID/profiles and switch active eSIM profiles directly from the web UI |
 | **Network** | **06 · Smart Forwarder** | Multi-account **SMTP** (SSL 465 / STARTTLS 587 with HTML & inline CID support), custom Webhooks, PushPlus, Bark, Telegram, Feishu, DingTalk, ServerChan; regex filters + SQLite exponential-backoff retry queue |
 | **Network** | **07 · WiFi & Hotspot** | Single-radio orchestration: connects to upstream 2.4GHz WiFi (`http://ufi.local`) for zero-cellular-cost operation, tries the `UFI-410-Manager` AP if the 16s startup poll fails. Hold Reset for 2–3 seconds once the console is running to switch to AP mode |
-| **Enhancement** | **08 · AdGuard Home DNS** | Native ARM64 **AdGuard Home** on Port 53 (coexisting cleanly with `dnsmasq` DHCP via `port=0`), 100k+ filter rules, encrypted DoH/DoT, RAM-only query logs (zero eMMC wear), local DNS rewrites & proxy mirror fallback |
+| **Enhancement** | **08 · AdGuard Home DNS** | Native ARM64 **AdGuard Home** on Port 53 dual-stack IPv4/IPv6 (coexisting cleanly with `dnsmasq` DHCP via `port=0`), host DNS sync, LAN client detection banner, 100k+ filter rules, encrypted DoH/DoT, RAM-only query logs & local rewrites |
 | **Enhancement** | **09 · Proxy Sub Cleaner** | On-demand ARM64 **Mihomo** with multi-subscription quota tracking, latency and service checks, and 36-hour IP rating cache. All proxied traffic follows `🚀 节点选择` for regional failover or manual selection. Syncs to GitHub Secret Gist and `/sub/clean.yaml` |
 | **Enhancement** | **10 · Daily Auto Check-in** | **Multi-account Bilibili daily 65-EXP** (primary + unlimited secondary accounts via 2026 WBI + `buvid3` for login/watch/share/coin/manga) + **Baidu Tieba 2-stage check-in** (`TiebaLite` `msign` + slow per-forum fallback), sharing flock & cellular-mode silence guard |
 | **Enhancement** | **11 · Market & AI Brief** | **Pure-SVG Market & SGOV Ex-Div**: zero-image interactive SVG curves (`7D/30D/90D`) + pure HTML/CSS trend emails, rate-limit-free multi-source feeds (`QQQM/SPYM/BTC/ETH/SGOV`) & extensible alerts; **AI Frontier Brief**: curated RSS aggregation summarized by low-cost swappable LLMs (`24h/72h`) |
@@ -259,7 +259,7 @@ All screenshot generation, secret scanning, packaging, and cloud release orchest
 
 ```text
 1. Edit code & verify on device        -> python scripts/deploy_ufi_manager.py
-2. Local 29-shot zero-PII UI capture   -> python scripts/gen_docs_screenshots.py
+2. Local 58-shot bilingual UI capture -> python scripts/gen_docs_screenshots.py
 3. Dual-pass secret & 2 MB file audit  -> blocks keys / cookies / PII / binaries
 4. Bump VERSION + CHANGELOG + Commit   -> annotated tag vX.Y.Z on clean `main`
 5. Push `main` & tag via local PAT     -> GitHub Actions builds & publishes Release
@@ -268,7 +268,7 @@ All screenshot generation, secret scanning, packaging, and cloud release orchest
 ### Command Reference
 
 ```bash
-# Refresh all 29 Desktop & Mobile sanitized UI screenshots locally (~15s, zero stick load)
+# Refresh all 58 bilingual Desktop & Mobile demo screenshots locally (~25s, zero stick load)
 python scripts/gen_docs_screenshots.py
 
 # Run zero-secret & file-size hygiene audit only
@@ -291,7 +291,8 @@ python scripts/release.py --bump patch --notes "EN fix / 中文修复说明" --s
 ```text
 ├── README.md / README_zh.md            # Bilingual project homepages (EN / 中文)
 ├── docs/en/                            # Full English documentation set
-├── docs/screenshots/{desktop,mobile}/  # 29 auto-generated zero-PII UI screenshots
+├── docs/screenshots/{desktop,mobile}/    # 29 Chinese zero-PII UI screenshots
+├── docs/screenshots/en/{desktop,mobile}/ # 29 English zero-PII UI screenshots
 ├── USER_MANUAL.md / FLASH_AND_RECOVERY.md / AGENT_DEV_GUIDE.md / HANDOVER.md
 ├── VERSION / CHANGELOG.md / LICENSE    # SemVer, release log & MIT License
 ├── .github/workflows/release.yml       # GitHub Actions CI audit & Release builder

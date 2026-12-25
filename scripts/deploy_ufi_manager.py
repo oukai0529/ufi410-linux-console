@@ -35,6 +35,7 @@ def build_tar_bytes() -> bytes:
         (os.path.join("static", "index.html"), "opt/ufi-manager/static/index.html", 0o644),
         (os.path.join("static", "style.css"), "opt/ufi-manager/static/style.css", 0o644),
         (os.path.join("static", "app.js"), "opt/ufi-manager/static/app.js", 0o644),
+        (os.path.join("static", "i18n.js"), "opt/ufi-manager/static/i18n.js", 0o644),
         (os.path.join("scripts", "ufi-net-apply.sh"), "usr/local/sbin/ufi-net-apply.sh", 0o755),
         (os.path.join("scripts", "ufi-boot-init.sh"), "usr/local/sbin/ufi-boot-init.sh", 0o755),
         (os.path.join("scripts", "ufi-sim-mux.sh"), "usr/local/sbin/ufi-sim-mux.sh", 0o755),

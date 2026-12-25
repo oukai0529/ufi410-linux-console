@@ -9,7 +9,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/oukai0529/ufi410-linux-console?style=flat-square&color=10b981&label=Release)](https://github.com/oukai0529/ufi410-linux-console/releases)
 [![Release CI](https://img.shields.io/github/actions/workflow/status/oukai0529/ufi410-linux-console/release.yml?style=flat-square&label=Auto%20Release)](https://github.com/oukai0529/ufi410-linux-console/actions/workflows/release.yml)
 [![Platform](https://img.shields.io/badge/Platform-MSM8916%20Debian%2012%20ARM64-18181b?style=flat-square)](#硬件兼容与已知局限刷机前必读)
-[![Web UI](https://img.shields.io/badge/UI-Shadcn%20%2F%20Vercel%20Geist%20(Zero%20CDN)-2563eb?style=flat-square)](#界面实机画廊横屏--竖屏全-13-模块)
+[![Web UI](https://img.shields.io/badge/UI-Shadcn%20%2F%20Geist%20(EN%20%2F%20%E4%B8%AD%E6%96%87)-2563eb?style=flat-square)](#界面实机画廊横屏--竖屏全-13-模块)
 [![Footprint](https://img.shields.io/badge/RAM%20RSS-~50%20MB%20Idle-f59e0b?style=flat-square)](#系统架构一览)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6366f1?style=flat-square)](LICENSE)
 
@@ -32,7 +32,7 @@
   <img alt="UFI-410 Linux Console Dashboard" src="docs/screenshots/desktop/01_dash.png" width="96%">
 </picture>
 
-<p><sub>单套 <b>Shadcn UI / Vercel Geist</b> 响应式界面（零外部框架与 CDN），随本地天文日出日落自动切换明亮/黑暗主题；上方截图由本仓库脱敏演示生成器在电脑本地渲染，不含任何个人隐私信息。</sub></p>
+<p><sub>单套 <b>Shadcn UI / Vercel Geist</b> 响应式界面（零外部框架与 CDN），内置纯前端轻量级 <b>中文 / EN</b> 一键切换（`static/i18n.js`，设备零额外开销）及随日出日落自动切换明亮/黑暗主题；上方截图由本仓库脱敏演示生成器在电脑本地渲染，不含任何个人隐私信息。</sub></p>
 
 </div>
 
@@ -59,11 +59,11 @@
 Debian 12 Bookworm (aarch64 · Linux 6.4 · noatime + 纯内存 journald)
 ====================================================================
 UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
-  ├─ Web 界面  : Shadcn UI / Vercel Geist 单套响应式 SPA (零 CDN)
-  ├─ 蜂窝通信  : ModemManager + QMI + lpac eUICC + 漫游防扣费硬锁
+  ├─ Web 界面  : Shadcn / Geist 单套响应式 SPA (中文/EN 一键切换)
+  ├─ 蜂窝通信  : ModemManager + QMI + lpac eUICC + 零磨损 SIM 隐身
   ├─ 智能转发  : SMTP (HTML/CID) / Webhook / Bark / TG / 飞书 / 钉钉
   ├─ 无线网络  : 智能上级 STA + 16s AP 回退 + Reset 键 2 秒强开热点
-  ├─ 网络增强  : AdGuard Home (:53) + 按需 Mihomo 清洗 (待机 0 MB)
+  ├─ 网络增强  : AdGuard Home (:53 双栈) + 按需 Mihomo (待机 0 MB)
   ├─ 自动化    : B站多账号 + 贴吧全吧 + 纯SVG行情/SGOV + AI前沿简报
   ├─ AI 终端   : 轻量级 Codex Web/CLI Agent + Git 自动快照回滚
   └─ 硬件守护  : TSENS 5路真测温 + MPSS 掉线自愈 + 7色数字 RGB LED
@@ -77,7 +77,7 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 
 ## 界面实机画廊（横屏 & 竖屏全 13 模块）
 
-> 全部 29 张截图均在**电脑本地**由 [`scripts/gen_docs_screenshots.py`](scripts/gen_docs_screenshots.py) 驱动无头浏览器对真实前端与 100% 虚构脱敏数据渲染而成——**对 410 设备零负载、零隐私泄露**，并在每次通过 `scripts/release.py` 发版时自动同步刷新。
+> 全部 **58 张双语截图**（29 张中文 + 29 张英文）均在**电脑本地**由 [`scripts/gen_docs_screenshots.py`](scripts/gen_docs_screenshots.py) 驱动无头浏览器对真实前端与 100% 虚构脱敏数据渲染而成——**对 410 设备零负载、零隐私泄露**，并在每次通过 `scripts/release.py` 发版时自动同步刷新。Web 控制台内置纯前端轻量级 **`中文 / EN`** 实时切换开关（`static/i18n.js`，零后端开销，默认中文）。
 
 ### 精选核心界面一览（桌面横屏 `1440×900`）
 
@@ -192,13 +192,13 @@ UFI-Manager 控制中枢 (Python 3.11 + aiohttp · Port 80 · ~50MB RSS)
 | 分组 | 模块 | 核心能力 |
 |---|---|---|
 | **概览** | **01 · 仪表盘** | 实时信号 `RSRP/SINR/频段`、5 路片上 TSENS 硬件测温、内存/ZRAM/闪存水位、**未来 12h/24h/48h 定时脚本预告**、**核心服务启停与 Top 进程管理器** |
-| **蜂窝与通信** | **02 · 移动网络 & 流量** | **漫游防扣费硬锁**（面向漫游保号卡自动禁止/切断移动数据 + 永久禁流 ICCID 黑名单）、LTE FDD `B1/B3/B5` 锁频、手动选网、APN 一键切换、USSD (`*100#`) 查询、分卡流量限额断流 |
+| **蜂窝与通信** | **02 · 移动网络 & 流量** | **混合式零磨损 SIM 隐身开关**（运行期 `IMSI Detach` + 低功耗射频关闭，冷启动保持硬件隔离）、**漫游防扣费硬锁**、永久禁流 ICCID 黑名单、LTE FDD `B1/B3/B5` 锁频、手动选网、APN 切换、USSD (`*100#`) 与流量限额断流 |
 | **蜂窝与通信** | **03 · 短信收发中心** | 双向中文长短信收发（网页端直接编辑发短信）、SQLite 持久化去重、收件自动清理 SIM 卡缓存防满卡拒收 |
 | **蜂窝与通信** | **04 · 来电拦截 & 记录** | 自动拒接来电并记录来电号码推送转发（兼容支持 2G/3G CSFB 网络，附无 VoLTE 固件限制说明与补救方案） |
 | **蜂窝与通信** | **05 · eUICC / eSIM 白卡** | 内置隔离编译 `lpac v2.3.0` + `libqmi 1.36`，无需手机即可在网页读取标准 SGP.22 白卡 EID、Profile 列表并一键切换激活 eSIM |
 | **转发与无线** | **06 · 智能转发引擎** | 多邮箱 **SMTP**（SSL 465 / STARTTLS 587，兼容 QQ / 163 / Gmail，支持 HTML 富文本）、自定义 Webhook、PushPlus、Bark、Telegram、飞书、钉钉、ServerChan；关键词正则过滤 + 离线指数退避重试 |
 | **转发与无线** | **07 · WiFi & 热点** | 单射频智能调度：接电源常驻时自动连入上级 WiFi 零蜂窝流量运行（`http://ufi.local`）；启动时若约 16 秒轮询未能连接则尝试热点 `UFI-410-Manager`。管理程序运行时按 Reset 2–3 秒可切回热点 |
-| **网络增强** | **08 · DNS 去广告** | 原生 ARM64 **AdGuard Home** 接管 53 端口（与 `dnsmasq` DHCP 零冲突），默认 10 万+ `anti-AD` 规则 + 阿里/腾讯 DoH/DoT 防污染、纯内存日志零闪存磨损、本地域名重写与代理兜底更新 |
+| **网络增强** | **08 · DNS 去广告** | 原生 ARM64 **AdGuard Home** 接管 53 端口 IPv4/IPv6 双栈（与 `dnsmasq` DHCP 零冲突），支持本机 DNS 同步与客户端接入提示栏、10 万+ `anti-AD` 规则 + 阿里/腾讯 DoH/DoT 防污染、纯内存日志与本地域名重写 |
 | **网络增强** | **09 · 代理订阅清洗** | ARM64 **Mihomo** 按需运行，聚合多订阅，检测延迟与服务可用性，缓存 IP 评级 36 小时。所有代理流量跟随 `🚀 节点选择`，支持地区内稳连或手动指定节点。同步至 GitHub Secret Gist 和 `/sub/clean.yaml` |
 | **网络增强** | **10 · 每日自动签到** | **Bilibili 多账号每日 65 经验**（主账号 + 任意数量附加小号，2026 WBI + `buvid3` 自动登录/观看/分享/投币/漫画）+ **百度贴吧 TiebaLite 两段式全吧签到**（官方 `msign` 一键签 + 慢速逐吧补签），共享排他锁与蜂窝模式静音守卫 |
 | **网络增强** | **11 · 行情与 AI 研报** | ① **纯矢量 SVG 行情 & SGOV 除息**：国内直连零限流（新浪美股 + Binance Vision），默认追踪 `QQQM/SPYM/BTC/ETH/SGOV`，网页纯 SVG 交互曲线（`7D/30D/90D`）+ 纯 HTML/CSS 邮件走势图，零光栅图内存/闪存开销；② **低成本 AI 科技前沿简报**：OpenAI / DeepMind / HF / MIT / HN / Ars 权威源，默认 DeepSeek 单次 ~1.5k tokens 生成 `24h/72h` 中文前瞻简报直推邮箱 |
@@ -259,7 +259,7 @@ python scripts/deploy_ufi_manager.py
 
 ```text
 1. 本地改代码并部署真机实测      -> python scripts/deploy_ufi_manager.py
-2. 电脑本地自动重截 29 张脱敏图  -> python scripts/gen_docs_screenshots.py
+2. 电脑本地自动重截 58 张双语图  -> python scripts/gen_docs_screenshots.py
 3. 双轮零泄密与 2 MB 文件体检    -> 阻断密钥 / Cookie / 隐私 / 大文件
 4. 递增 VERSION + 更新 CHANGELOG -> 在干净分支 main 提交并打 vX.Y.Z 标签
 5. 读取本地 PAT 推送至 GitHub    -> Actions 云端校验打包并发布 Release
@@ -268,7 +268,7 @@ python scripts/deploy_ufi_manager.py
 ### 日常命令速查
 
 ```bash
-# 仅在电脑本地重新生成 29 张横屏/竖屏脱敏界面截图（约 15 秒，不连设备、零负载）
+# 仅在电脑本地重新生成 58 张中英双语横屏/竖屏脱敏截图（约 25 秒，不连设备、零负载）
 python scripts/gen_docs_screenshots.py
 
 # 仅执行全仓库防泄密与大文件体检（不提交不推送）
@@ -291,7 +291,8 @@ python scripts/release.py --bump patch --notes "EN fix / 中文修复" --skip-sc
 ```text
 ├── README.md / README_zh.md            # 中英双语项目主页
 ├── docs/en/                            # 完整英文技术文档集
-├── docs/screenshots/{desktop,mobile}/  # 自动生成的 29 张零隐私横竖屏示例截图
+├── docs/screenshots/{desktop,mobile}/    # 自动生成的 29 张中文零隐私示例截图
+├── docs/screenshots/en/{desktop,mobile}/ # 自动生成的 29 张英文零隐私示例截图
 ├── USER_MANUAL.md / FLASH_AND_RECOVERY.md / AGENT_DEV_GUIDE.md / HANDOVER.md
 ├── VERSION / CHANGELOG.md / LICENSE    # 版本号、变更日志与 MIT 开源协议
 ├── .github/workflows/release.yml       # GitHub Actions 自动校验、打包与发布流
